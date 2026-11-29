@@ -3,13 +3,13 @@
 version: v1alpha1
 machine:
   ca:
-    crt: op://milton-ops/talos-n150-cluster/machine/ca_crt
-    key: op://milton-ops/talos-n150-cluster/machine/ca_key
+    crt: secret://certs/os/crt
+    key: secret://certs/os/key
 cluster:
   etcd:
     ca:
-      crt: op://milton-ops/talos-n150-cluster/etcd/ca_crt
-      key: op://milton-ops/talos-n150-cluster/etcd/ca_key
+      crt: secret://certs/etcd/crt
+      key: secret://certs/etcd/key
     extraArgs:
       listen-metrics-urls: http://0.0.0.0:2381
       heartbeat-interval: "250"
@@ -23,19 +23,19 @@ cluster:
 apiVersion: v1alpha1
 kind: KubeAPIServerCAConfig
 issuingCA:
-  cert: "op://milton-ops/talos-n150-cluster/cluster/ca_crt_pem" # yamllint disable-line rule:quoted-strings
-  key: "op://milton-ops/talos-n150-cluster/cluster/ca_key_pem" # yamllint disable-line rule:quoted-strings
+  cert: "pem://certs/k8s/crt" # yamllint disable-line rule:quoted-strings
+  key: "pem://certs/k8s/key" # yamllint disable-line rule:quoted-strings
 ---
 apiVersion: v1alpha1
 kind: KubeAggregatorCAConfig
 issuingCA:
-  cert: "op://milton-ops/talos-n150-cluster/cluster/aggregator_ca_crt_pem" # yamllint disable-line rule:quoted-strings
-  key: "op://milton-ops/talos-n150-cluster/cluster/aggregator_ca_key_pem" # yamllint disable-line rule:quoted-strings
+  cert: "pem://certs/k8saggregator/crt" # yamllint disable-line rule:quoted-strings
+  key: "pem://certs/k8saggregator/key" # yamllint disable-line rule:quoted-strings
 ---
 apiVersion: v1alpha1
 kind: KubeServiceAccountConfig
 issuer:
-  privateKey: "op://milton-ops/talos-n150-cluster/cluster/service_account_key_pem" # yamllint disable-line rule:quoted-strings
+  privateKey: "pem://certs/k8sserviceaccount/key" # yamllint disable-line rule:quoted-strings
   issuerURL: https://k8s.internal:6443
 ---
 apiVersion: v1alpha1
@@ -48,7 +48,7 @@ config:
         - secretbox:
             keys:
               - name: key2
-                secret: op://milton-ops/talos-n150-cluster/cluster/secretbox_encryption_secret
+                secret: secret://secrets/secretboxencryptionsecret
         - identity: {}
 ---
 apiVersion: v1alpha1

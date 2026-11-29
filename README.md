@@ -37,7 +37,7 @@ Recognizing constraints is an important step in sustainable design and as such d
 - **Networking:** Cilium for CNI, Envoy Gateway for north-south ingress.
 - **Storage:** Rook-Ceph for block, OpenEBS for local volumes, kopiur for backup orchestration. mergerfs+nfs-server for bulk media on a single node.
 - **Databases:** CloudNativePG for Postgres workloads.
-- **Secrets:** External Secrets Operator pulling from an external store.
+- **Secrets:** External Secrets Operator pulling from an external store. Talos machine secrets are the `talosctl gen secrets` bundle, stored as a single 1Password document and resolved into the machine configs at render time via `secret://` / `pem://` references.
 - **Certificates:** cert-manager with external-dns wiring DNS challenges.
 - **Observability:** kube-prometheus-stack + Grafana + Fluent-bit + VictoriaLogs.
 - **Image lifecycle:** Renovate (versions) and tuppr (in-cluster upgrades).

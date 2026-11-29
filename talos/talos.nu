@@ -5,7 +5,7 @@
 # serializes a machine config, because `to yaml` cannot emit multi-document YAML.
 #
 # The shared layers resolve once per command and are passed down to each `render`, so a run over
-# every node costs one factory POST and one `op inject` per shared layer, not one per node.
+# every node costs one factory POST and one 1Password fetch, not one per node.
 
 const HERE = path self .
 
@@ -71,25 +71,50 @@ def first-line []: string -> string {
   $in | lines | where {|l| ($l | str trim) != "" } | get --optional 0 | default "no output"
 }
 
-# A machine-type overlay with its secrets resolved. op's streams stay attached so an auth prompt
-# remains visible. `op inject -i` is required because op reads only a pipe, and nu hands an external
-# the opened file's own fd rather than a pipe.
-def type-overlay [type: string]: nothing -> string {
-  ^op inject -i $"($HERE)/($type).yaml"
+# The `talosctl gen secrets` bundle, kept as one 1Password document. op's stderr stays attached so
+# an auth prompt remains visible.
+def secrets []: nothing -> string {
+  ^op document get $"($env.TALOS_CLUSTER)-secrets" --vault $env.TALOS_VAULT
 }
 
-# Layers shared by every node, resolved once. `schematic_id` is substituted before `op inject` so op
-# never sees a stray `{{ }}`. An overlay is resolved only when the run actually contains a node of
-# that machine type, so a single-type run costs two `op inject` calls however many nodes it covers.
+# Resolve a layer's secret references:
+#
+#   secret://certs/os/crt   the bundle value verbatim — base64, which v1alpha1 expects
+#   pem://certs/k8s/crt     decoded to PEM, newlines escaped, for the typed documents
+#
+# Escaped PEM rather than `!!binary`, because `doc-by-kind` parses rendered output with `from yaml`.
+# A missing reference fails the render rather than resolving to an empty string.
+def resolve-secrets [bundle: record]: string -> string {
+  let layer = $in
+  $layer
+  | parse --regex '(?<scheme>secret|pem)://(?<path>[\w/]+)'
+  | uniq
+  | reduce --fold $layer {|ref, acc|
+    let raw = (
+      $ref.path
+      | split row "/"
+      | reduce --fold $bundle {|key, node| if $node == null { null } else { $node | get --optional $key } }
+    )
+    if ($raw | describe) != "string" {
+      error make { msg: $"secrets bundle has no value at ($ref.path)" }
+    }
+    let value = (if $ref.scheme == "pem" { $raw | decode base64 | decode | str replace --all "\n" '\n' } else { $raw })
+    $acc | str replace --all $"($ref.scheme)://($ref.path)" $value
+  }
+}
+
+# Layers shared by every node, resolved once. `schematic_id` is substituted first so a stray `{{ }}`
+# cannot reach a resolved value. An overlay resolves only for machine types the run contains.
 def resolved-layers [types: list<string>]: nothing -> record<base: string, controlplane: string, worker: string> {
+  let bundle = (secrets | from yaml)
   {
     base: (
       open --raw $"($HERE)/cluster.yaml"
       | str replace --all "{{ schematic_id }}" (schematic-id)
-      | ^op inject
+      | resolve-secrets $bundle
     )
-    controlplane: (if "controlplane" in $types { type-overlay "controlplane" } else { "" })
-    worker: (if "worker" in $types { type-overlay "worker" } else { "" })
+    controlplane: (if "controlplane" in $types { open --raw $"($HERE)/controlplane.yaml" | resolve-secrets $bundle } else { "" })
+    worker: (if "worker" in $types { open --raw $"($HERE)/worker.yaml" | resolve-secrets $bundle } else { "" })
   }
 }
 
@@ -99,11 +124,8 @@ def resolved-layers [types: list<string>]: nothing -> record<base: string, contr
 export def render [node: string, layers?: record]: nothing -> string {
   let type = (machine-type $node)
   let shared = (if $layers == null { resolved-layers [$type] } else { $layers })
-  # Pre-resolved when the caller passed layers for a run that contains this machine type.
-  let pre = ($shared | get $type)
-  let resolved = (if ($pre | is-empty) { type-overlay $type } else { $pre })
   $shared.base
-  | ^talosctl machineconfig patch /dev/stdin --patch $resolved --patch $"@(node-patch $node)"
+  | ^talosctl machineconfig patch /dev/stdin --patch ($shared | get $type) --patch $"@(node-patch $node)"
   | complete
   | check "talosctl machineconfig patch"
 }
@@ -413,4 +435,18 @@ export def download-image [version: string]: nothing -> nothing {
 export def upgrade-k8s [version: string]: nothing -> nothing {
   let endpoint = (^talosctl config info --output yaml | from yaml | get endpoints.0)
   ^talosctl upgrade-k8s --nodes $endpoint --to $version
+}
+
+# Write a talosconfig from the secrets bundle and point it at the declared nodes — API access to a
+# cluster whose talosconfig was lost. The context takes TALOS_CLUSTER, not the legacy `clusterName`.
+export def gen-talosconfig []: nothing -> nothing {
+  let cluster = (open --raw $"($HERE)/cluster.yaml" | doc-by-kind "KubeClusterConfig")
+  if not (confirm $"Overwrite ($env.TALOSCONFIG) with a talosconfig generated from the secrets bundle?") {
+    return
+  }
+  secrets
+  | ^talosctl gen config $env.TALOS_CLUSTER $cluster.endpoint --with-secrets /dev/stdin --output-types talosconfig --output $env.TALOSCONFIG --force
+  let names = (node-names)
+  ^talosctl config endpoint ...($names | where {|n| (machine-type $n) == "controlplane" })
+  ^talosctl config node ...$names
 }

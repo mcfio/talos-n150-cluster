@@ -3,4 +3,4 @@
 apiVersion: v1alpha1
 kind: KubeAPIServerCAConfig
 acceptedCAs:
-  - "op://milton-ops/talos-n150-cluster/cluster/ca_crt_pem" # yamllint disable-line rule:quoted-strings
+  - "pem://certs/k8s/crt" # yamllint disable-line rule:quoted-strings
