@@ -14,13 +14,11 @@ spec:
       annotations:
         reloader.stakater.com/auto: "true"
     existingSecret: miru
-    # The internal gateway is the boundary; no login in front of a single-operator dashboard.
     auth:
       mode: none
     persistence:
       existingClaim: miru
     server:
-      # Behind the internal Envoy Gateway, which is the only proxy in front of Miru.
       trustProxyHeaders: true
     httpRoute:
       enabled: true
@@ -29,7 +27,6 @@ spec:
           namespace: ingress-system
       hostnames:
         - miru.milton.mcf.io
-    # Read-only /api/v2 shim so Seerr and Kometa can read from Miru instead of Tautulli.
     tautulliCompat:
       enabled: true
     metrics:
@@ -46,6 +43,5 @@ spec:
         cpu: 50m
         memory: 512Mi
       limits:
-        # Chart default sets a 500m CPU limit; throttling a JVM is worse than letting it burst.
         cpu: null
         memory: 1Gi
