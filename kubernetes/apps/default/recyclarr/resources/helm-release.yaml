@@ -20,7 +20,7 @@ spec:
           name: recyclarr
     persistence:
       state:
-        storageClass: ceph-block
+        storageClass: ceph-replicated
     deploymentAnnotations:
       secret.reloader.stakater.com/auto: "true"
     serviceMonitor:
