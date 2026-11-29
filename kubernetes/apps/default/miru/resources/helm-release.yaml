@@ -27,8 +27,6 @@ spec:
           namespace: ingress-system
       hostnames:
         - miru.milton.mcf.io
-    tautulliCompat:
-      enabled: true
     metrics:
       enabled: true
       serviceMonitor:
