@@ -14,6 +14,9 @@ spec:
       annotations:
         reloader.stakater.com/auto: "true"
     existingSecret: miru
+    # The internal gateway is the boundary; no login in front of a single-operator dashboard.
+    auth:
+      mode: none
     persistence:
       existingClaim: miru
     server:
