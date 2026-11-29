@@ -1,0 +1,48 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: miru
+spec:
+  interval: 12h
+  chartRef:
+    kind: OCIRepository
+    name: miru
+  values:
+    workload:
+      annotations:
+        reloader.stakater.com/auto: "true"
+    existingSecret: miru
+    persistence:
+      existingClaim: miru
+    server:
+      # Behind the internal Envoy Gateway, which is the only proxy in front of Miru.
+      trustProxyHeaders: true
+    httpRoute:
+      enabled: true
+      parentRefs:
+        - name: internal
+          namespace: ingress-system
+      hostnames:
+        - miru.milton.mcf.io
+    # Read-only /api/v2 shim so Seerr and Kometa can read from Miru instead of Tautulli.
+    tautulliCompat:
+      enabled: true
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+      grafanaDashboard:
+        enabled: true
+    extraEnv:
+      - name: TZ
+        value: Canada/Eastern
+    resources:
+      requests:
+        cpu: 50m
+        memory: 512Mi
+      limits:
+        # Chart default sets a 500m CPU limit; throttling a JVM is worse than letting it burst.
+        cpu: null
+        memory: 1Gi
