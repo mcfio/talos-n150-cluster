@@ -1,6 +1,7 @@
 # mise tasks for Talos node management. The logic lives in talos.nu; these are argument shims.
 #
 [tools]
+gum = "2.0.2"
 nu = "0.117.0"
 talosctl = "1.14.6"
 
