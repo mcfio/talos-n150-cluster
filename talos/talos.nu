@@ -9,12 +9,6 @@
 
 const HERE = path self .
 
-# Context name for a generated talosconfig. Deliberately not `clusterName` from cluster.yaml: that
-# field still carries the legacy `home-cluster` name, and it is baked into the running cluster, so
-# it cannot be changed without disruption. The context is local to this talosconfig and is free to
-# use the current name.
-const CONTEXT = "talos-n150-cluster"
-
 # Parse YAML into a list of documents. `from yaml` yields a record for single-document input and a
 # list for multi-document input, so the shape has to be normalized before indexing.
 def yaml-docs []: string -> list<any> {
@@ -77,72 +71,42 @@ def first-line []: string -> string {
   $in | lines | where {|l| ($l | str trim) != "" } | get --optional 0 | default "no output"
 }
 
-# The Talos secrets bundle, exactly as `talosctl gen secrets` writes it, kept as a single 1Password
-# document. One document rather than a field per value is what makes the bundle round-trip: it can
-# be rebuilt from a running control plane with `talosctl gen secrets --from-controlplane-config`,
-# and `talosctl gen config --with-secrets` turns it back into a talosconfig. op's stderr stays
-# attached so an auth prompt remains visible.
-def secrets-raw []: nothing -> string {
-  ^op document get talos-n150-cluster-secrets --vault milton-ops
+# The `talosctl gen secrets` bundle, kept as one 1Password document. op's stderr stays attached so
+# an auth prompt remains visible.
+def secrets []: nothing -> string {
+  ^op document get $"($env.TALOS_CLUSTER)-secrets" --vault $env.TALOS_VAULT
 }
 
-# The bundle parsed for template resolution. Kept separate from `secrets-raw` because
-# `gen-talosconfig` needs the original bytes, not a re-serialized record.
-def secrets-bundle []: nothing -> record {
-  secrets-raw | from yaml
-}
-
-# Look up a `/`-separated path in the bundle. Walking key by key rather than building a cell path
-# keeps this working across nu versions, and lets a miss be reported by path alone — the error
-# never carries a value, so a typo in a template cannot print a key to the terminal.
-def bundle-get [bundle: record, path: string]: nothing -> string {
-  let value = (
-    $path
-    | split row "/"
-    | reduce --fold $bundle {|key, acc| if $acc == null { null } else { $acc | get --optional $key } }
-  )
-  if ($value | describe) != "string" {
-    error make { msg: $"secrets bundle has no value at ($path)" }
-  }
-  $value
-}
-
-# Resolve a layer's secret references against the bundle. Two schemes, because the v1alpha1 document
-# and the typed config documents disagree on encoding:
+# Resolve a layer's secret references:
 #
 #   secret://certs/os/crt   the bundle value verbatim — base64, which v1alpha1 expects
-#   pem://certs/k8s/crt     the same value decoded to PEM with its newlines escaped, for the typed
-#                           documents. Those templates quote the reference, so `\n` is a YAML escape
-#                           and a multi-line certificate still occupies one line.
+#   pem://certs/k8s/crt     decoded to PEM, newlines escaped, for the typed documents
 #
-# Escaped PEM rather than a `!!binary` tag, because `machine-doc` and `doc-by-kind` parse rendered
-# output with `from yaml`, and a tag-free render keeps that parser out of the picture.
-#
-# A reference the bundle does not carry fails the render. It must not resolve to an empty string: a
-# config that silently drops a CA is far worse than one that refuses to render.
+# Escaped PEM rather than `!!binary`, because `doc-by-kind` parses rendered output with `from yaml`.
+# A missing reference fails the render rather than resolving to an empty string.
 def resolve-secrets [bundle: record]: string -> string {
   let layer = $in
   $layer
   | parse --regex '(?<scheme>secret|pem)://(?<path>[\w/]+)'
   | uniq
   | reduce --fold $layer {|ref, acc|
-    let raw = (bundle-get $bundle $ref.path)
-    let value = (
-      if $ref.scheme == "pem" {
-        $raw | decode base64 | decode | str replace --all "\n" '\n'
-      } else {
-        $raw
-      }
+    let raw = (
+      $ref.path
+      | split row "/"
+      | reduce --fold $bundle {|key, node| if $node == null { null } else { $node | get --optional $key } }
     )
+    if ($raw | describe) != "string" {
+      error make { msg: $"secrets bundle has no value at ($ref.path)" }
+    }
+    let value = (if $ref.scheme == "pem" { $raw | decode base64 | decode | str replace --all "\n" '\n' } else { $raw })
     $acc | str replace --all $"($ref.scheme)://($ref.path)" $value
   }
 }
 
-# Layers shared by every node, resolved once. `schematic_id` is substituted before the secrets so a
-# stray `{{ }}` can never reach a resolved value. An overlay is resolved only when the run actually
-# contains a node of that machine type; the bundle is fetched once either way.
+# Layers shared by every node, resolved once. `schematic_id` is substituted first so a stray `{{ }}`
+# cannot reach a resolved value. An overlay resolves only for machine types the run contains.
 def resolved-layers [types: list<string>]: nothing -> record<base: string, controlplane: string, worker: string> {
-  let bundle = (secrets-bundle)
+  let bundle = (secrets | from yaml)
   {
     base: (
       open --raw $"($HERE)/cluster.yaml"
@@ -160,13 +124,8 @@ def resolved-layers [types: list<string>]: nothing -> record<base: string, contr
 export def render [node: string, layers?: record]: nothing -> string {
   let type = (machine-type $node)
   let shared = (if $layers == null { resolved-layers [$type] } else { $layers })
-  let overlay = ($shared | get $type)
-  # Only reachable if a caller hands over layers resolved for a different set of machine types.
-  if ($overlay | is-empty) {
-    error make { msg: $"no resolved ($type) overlay for node ($node)" }
-  }
   $shared.base
-  | ^talosctl machineconfig patch /dev/stdin --patch $overlay --patch $"@(node-patch $node)"
+  | ^talosctl machineconfig patch /dev/stdin --patch ($shared | get $type) --patch $"@(node-patch $node)"
   | complete
   | check "talosctl machineconfig patch"
 }
@@ -478,17 +437,15 @@ export def upgrade-k8s [version: string]: nothing -> nothing {
   ^talosctl upgrade-k8s --nodes $endpoint --to $version
 }
 
-# Write a talosconfig from the secrets bundle and point it at the declared nodes. The admin
-# certificate is derived from the os CA the bundle carries, so this rebuilds API access to a cluster
-# whose talosconfig was lost — the recovery a field-per-value layout could not answer. The endpoint
-# comes from cluster.yaml; the context takes CONTEXT rather than the legacy `clusterName`.
+# Write a talosconfig from the secrets bundle and point it at the declared nodes — API access to a
+# cluster whose talosconfig was lost. The context takes TALOS_CLUSTER, not the legacy `clusterName`.
 export def gen-talosconfig []: nothing -> nothing {
   let cluster = (open --raw $"($HERE)/cluster.yaml" | doc-by-kind "KubeClusterConfig")
   if not (confirm $"Overwrite ($env.TALOSCONFIG) with a talosconfig generated from the secrets bundle?") {
     return
   }
-  secrets-raw
-  | ^talosctl gen config $CONTEXT $cluster.endpoint --with-secrets /dev/stdin --output-types talosconfig --output $env.TALOSCONFIG --force
+  secrets
+  | ^talosctl gen config $env.TALOS_CLUSTER $cluster.endpoint --with-secrets /dev/stdin --output-types talosconfig --output $env.TALOSCONFIG --force
   let names = (node-names)
   ^talosctl config endpoint ...($names | where {|n| (machine-type $n) == "controlplane" })
   ^talosctl config node ...$names

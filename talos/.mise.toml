@@ -4,6 +4,12 @@
 nu = "0.117.0"
 talosctl = "1.14.6"
 
+# Where the Talos secrets bundle lives, and the talosconfig context name. The 1Password document is
+# "<TALOS_CLUSTER>-secrets".
+[env]
+TALOS_CLUSTER = "talos-n150-cluster"
+TALOS_VAULT = "milton-ops"
+
 [tasks.nodes]
 description = "Show declared nodes against live cluster state"
 alias = "tn"
