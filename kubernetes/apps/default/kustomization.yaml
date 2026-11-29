@@ -23,6 +23,7 @@ resources:
   - ./plex/flux-kustomization.yaml
   - ./gatus/flux-kustomization.yaml
   - ./tautulli/flux-kustomization.yaml
+  - ./miru/flux-kustomization.yaml
   - ./recyclarr/flux-kustomization.yaml
   - ./seerr/flux-kustomization.yaml
   - ./home-assistant/flux-kustomization.yaml
