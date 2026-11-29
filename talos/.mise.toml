@@ -60,6 +60,12 @@ use {{ config_root }}/talos.nu
 talos apply $env.usage_node ...($env.usage_args? | default "" | split row " " | where {|arg| $arg != "" })
 '''
 
+[tasks.gen-talosconfig]
+description = "Write a talosconfig from the Talos secrets bundle in 1Password"
+quiet = true
+shell = "nu --no-config-file -c"
+run = 'use {{ config_root }}/talos.nu; talos gen-talosconfig'
+
 [tasks.upgrade-k8s]
 quiet = true
 shell = "nu --no-config-file -c"

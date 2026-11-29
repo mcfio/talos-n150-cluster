@@ -2,13 +2,13 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/refs/tags/v1.14.0/website/content/v1.14/schemas/config.schema.json
 version: v1alpha1
 machine:
-  token: op://milton-ops/talos-n150-cluster/machine/token
+  token: secret://trustdinfo/token
   ca:
-    crt: op://milton-ops/talos-n150-cluster/machine/ca_crt
+    crt: secret://certs/os/crt
   features:
     diskQuotaSupport: true
 cluster:
-  token: op://milton-ops/talos-n150-cluster/cluster/token
+  token: secret://secrets/bootstraptoken
 ---
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
@@ -95,8 +95,8 @@ serviceSubnets:
 ---
 apiVersion: v1alpha1
 kind: DiscoveryIdentityConfig
-clusterID: op://milton-ops/talos-n150-cluster/cluster/id
-clusterSecret: op://milton-ops/talos-n150-cluster/cluster/secret
+clusterID: secret://cluster/id
+clusterSecret: secret://cluster/secret
 ---
 apiVersion: v1alpha1
 kind: DiscoveryServiceConfig
