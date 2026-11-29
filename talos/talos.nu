@@ -9,6 +9,12 @@
 
 const HERE = path self .
 
+# Context name for a generated talosconfig. Deliberately not `clusterName` from cluster.yaml: that
+# field still carries the legacy `home-cluster` name, and it is baked into the running cluster, so
+# it cannot be changed without disruption. The context is local to this talosconfig and is free to
+# use the current name.
+const CONTEXT = "talos-n150-cluster"
+
 # Parse YAML into a list of documents. `from yaml` yields a record for single-document input and a
 # list for multi-document input, so the shape has to be normalized before indexing.
 def yaml-docs []: string -> list<any> {
@@ -474,15 +480,15 @@ export def upgrade-k8s [version: string]: nothing -> nothing {
 
 # Write a talosconfig from the secrets bundle and point it at the declared nodes. The admin
 # certificate is derived from the os CA the bundle carries, so this rebuilds API access to a cluster
-# whose talosconfig was lost — the recovery a field-per-value layout could not answer. Cluster name
-# and endpoint come from cluster.yaml, so the generated context matches the declared cluster.
+# whose talosconfig was lost — the recovery a field-per-value layout could not answer. The endpoint
+# comes from cluster.yaml; the context takes CONTEXT rather than the legacy `clusterName`.
 export def gen-talosconfig []: nothing -> nothing {
   let cluster = (open --raw $"($HERE)/cluster.yaml" | doc-by-kind "KubeClusterConfig")
   if not (confirm $"Overwrite ($env.TALOSCONFIG) with a talosconfig generated from the secrets bundle?") {
     return
   }
   secrets-raw
-  | ^talosctl gen config $cluster.clusterName $cluster.endpoint --with-secrets /dev/stdin --output-types talosconfig --output $env.TALOSCONFIG --force
+  | ^talosctl gen config $CONTEXT $cluster.endpoint --with-secrets /dev/stdin --output-types talosconfig --output $env.TALOSCONFIG --force
   let names = (node-names)
   ^talosctl config endpoint ...($names | where {|n| (machine-type $n) == "controlplane" })
   ^talosctl config node ...$names
