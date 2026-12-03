@@ -131,10 +131,9 @@ job-level gate decides whether the privileged job runs at all:
   fork-originated run never mints a token or runs a step — the branch must live in
   this repo, which needs write access. This is the everyday fork-PR control.
 
-The author check (`is_bot`) is NOT a security gate — it's a **routing filter**.
-Renovate runs under the same app that mints the curator token (`renovate.yaml`), so
-`is_bot` reduces to "did our own app raise this PR." Its only job is to scope the
-curator to Renovate's PRs and stay silent on yours — without it, every human
+The author check (`is_bot`) is NOT a security gate — it's a **routing filter**. Its
+only job is to scope the curator to Renovate's PRs and stay silent on yours —
+without it, every human
 `kubernetes/**` PR would collect a `needs-human` label, comment, and reviewer ping.
 Even if it were bypassed, the worst case is auto-merge _enabled_ on a PR that still
 must pass the required checks. The load-bearing controls:
@@ -168,12 +167,11 @@ must pass the required checks. The load-bearing controls:
 - **`workflow_run.actor` ≠ PR author.** It's whoever triggered the latest run
   (e.g. a human clicking "update branch"). Scope on the PR author instead.
 - **`gh pr view --json author` gives `app/purpose-robot`; REST `.user.login`
-  gives `purpose-robot[bot]`.** The guards use the REST form, comparing against a
-  login **derived from the token's own app** (`app-token` `app-slug` output →
-  `<slug>[bot]`), not a hardcoded string — it tracks an app rename or ID rotation.
-  `Resolve identity` computes this once as `is_bot`; every step gates on that. The
-  fingerprint scan reuses the same derived login so only the curator's own comment
-  is trusted for the skip marker.
+  gives `purpose-robot[bot]`.** The guards use the REST form. `Resolve identity`
+  compares the author against `renovate[bot]` once as `is_bot`; every step gates
+  on that. The fingerprint scan instead uses a login **derived from the token's
+  own app** (`app-token` `app-slug` output → `<slug>[bot]`) so only the curator's
+  own comment is trusted for the skip marker.
 - **`workflow_run` triggers only fire from the DEFAULT-branch workflow
   definition.** A curator change must be on `main` before it affects any PR.
 - **The model returns markdown-fenced JSON despite `response_format`.** Strip
