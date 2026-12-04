@@ -334,7 +334,13 @@ jobs:
           v="$(jq -r '.verdict' curator/verdict.json)"
           why="$(jq -r '.rationale' curator/verdict.json)"
           if [ "$v" = "safe" ]; then
-            gh pr merge "$PR" --repo "$REPO" --squash --auto
+            # GitHub refuses --auto once every required check has already passed ("clean
+            # status") — there is nothing left to wait on. Merge directly in that case;
+            # the gate the flag would have enforced is already satisfied.
+            if ! out="$(gh pr merge "$PR" --repo "$REPO" --squash --auto 2>&1)"; then
+              grep -q 'clean status' <<<"$out" || { printf '%s\n' "$out" >&2; exit 1; }
+              gh pr merge "$PR" --repo "$REPO" --squash
+            fi
             printf '🧈 Curator: **safe** — %s\n\n_Auto-merge enabled; merges on green checks. You pass butter._\n' \
               "$why" > curator/comment.md
           else
