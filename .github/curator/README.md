@@ -172,6 +172,10 @@ must pass the required checks. The load-bearing controls:
   on that. The fingerprint scan instead uses a login **derived from the token's
   own app** (`app-token` `app-slug` output → `<slug>[bot]`) so only the curator's
   own comment is trusted for the skip marker.
+- **`gh pr merge --auto` fails with `clean status` when the PR is already green.**
+  GitHub rejects auto-merge when there is nothing left to wait on, so whether the
+  curator succeeds depends on it losing a race with `hk` + `flate`. `Apply verdict`
+  falls back to a direct merge on that error only.
 - **`workflow_run` triggers only fire from the DEFAULT-branch workflow
   definition.** A curator change must be on `main` before it affects any PR.
 - **The model returns markdown-fenced JSON despite `response_format`.** Strip
