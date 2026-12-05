@@ -378,15 +378,58 @@ export def show [node: string]: nothing -> any {
   }
 }
 
-# Show a node's dry-run diff in the same table `diff` renders, then apply it on confirmation. The
-# config is rendered once and reused for the dry run and the apply, so one confirmation costs one
-# `op inject` and one factory POST.
-export def apply [node: string, ...args: string]: nothing -> nothing {
-  let config = (render $node)
-  let row = (diff-row $node $config $args (col-budget [$node]))
-  if $row != null { print [$row] }
-  if (confirm $"Apply above config to node ($node)?") {
-    $config | ^talosctl apply-config --nodes $node --file /dev/stdin ...$args
+# Modes `apply` accepts, for shell completion. Only `auto` reboots.
+def apply-modes []: nothing -> list<string> {
+  ["no-reboot" "staged" "auto" "try"]
+}
+
+# Dry-run each node into the table `diff` renders, then apply on one confirmation. No argument
+# targets every declared node; shared layers resolve once, so a whole-cluster run still costs one
+# `op document get` and one factory POST.
+#
+# `apply-config` has no `--wait` — it returns before any reboot happens. Multi-node `auto` would
+# therefore reboot the control plane all at once, so the default is `no-reboot` and multi-node
+# `auto` is refused.
+export def apply [...nodes: string, --mode: string@apply-modes = "no-reboot"]: nothing -> nothing {
+  if $mode not-in (apply-modes) {
+    error make {
+      msg: $"unknown mode: ($mode)"
+      label: { text: $"one of: (apply-modes | str join ', ')", span: (metadata $mode).span }
+    }
+  }
+  let targets = (if ($nodes | is-empty) { node-names } else { $nodes })
+  if $mode == "auto" and ($targets | length) > 1 {
+    error make {
+      msg: "--mode=auto reboots every target at once"
+      help: $"apply --mode=staged to ($targets | length) nodes, then reboot them one at a time"
+    }
+  }
+  let args = ["--mode" $mode]
+  let budget = (col-budget $targets)
+  let shared = (resolved-layers ($targets | each {|n| machine-type $n } | uniq))
+
+  let pending = (
+    $targets
+    | each {|n|
+      try {
+        let config = (render $n $shared)
+        let row = (diff-row $n $config $args $budget)
+        if $row == null { null } else { { node: $n, config: $config, row: $row } }
+      } catch {|e|
+        print $"(ansi red)✗(ansi reset) ($n): ($e.msg | first-line)"
+        null
+      }
+    }
+    | compact
+  )
+  if ($pending | is-empty) { return }
+  print ($pending | get row)
+
+  let what = $"($pending | length) node\(s) in ($mode) mode"
+  if (confirm $"Apply above config to ($what)?") {
+    for p in $pending {
+      $p.config | ^talosctl apply-config --nodes $p.node --file /dev/stdin ...$args
+    }
   }
 }
 
@@ -395,8 +438,125 @@ def lifecycle-actions []: nothing -> list<string> {
   ["upgrade" "reboot" "reset" "shutdown"]
 }
 
-# Upgrade, reboot, reset or shut down a node.
-export def lifecycle [action: string@lifecycle-actions, node: string]: nothing -> nothing {
+# Workers before control planes, so storage is back before the control plane is touched.
+def reboot-order [nodes: list<string>]: nothing -> list<string> {
+  let typed = ($nodes | each {|n| { node: $n, type: (machine-type $n) } })
+  [
+    ...($typed | where type != "controlplane" | get node | sort)
+    ...($typed | where type == "controlplane" | get node | sort)
+  ]
+}
+
+# Rook toolbox health as a bare status. "absent" when there is nothing to gate on, which skips the
+# gate; "unreachable" when the API fails, which the caller retries.
+def ceph-status []: nothing -> string {
+  # kubectl is ambient rather than a mise tool, and nu hard-errors on a missing binary even with
+  # `complete`, which would abort a roll mid-flight.
+  if (which kubectl | is-empty) { return "absent" }
+  let probe = (^kubectl --namespace rook-ceph get deploy rook-ceph-tools --ignore-not-found --output name | complete)
+  if $probe.exit_code != 0 { return "unreachable" }
+  if ($probe.stdout | str trim | is-empty) { return "absent" }
+  let r = (^kubectl --namespace rook-ceph exec deploy/rook-ceph-tools -- ceph health --format json | complete)
+  if $r.exit_code != 0 { return "unreachable" }
+  try { $r.stdout | from json | get --optional status | default "unknown" } catch { "unknown" }
+}
+
+# Poll Ceph to HEALTH_OK or the deadline. HEALTH_WARN is rejected: the OSDs are still peering.
+def wait-ceph [timeout: duration]: nothing -> bool {
+  let deadline = ((date now) + $timeout)
+  mut healthy = false
+  loop {
+    let status = (ceph-status)
+    if $status == "absent" {
+      print $"(ansi dark_gray)  no ceph gate available; skipping(ansi reset)"
+      $healthy = true
+      break
+    }
+    if $status == "HEALTH_OK" {
+      $healthy = true
+      break
+    }
+    if (date now) > $deadline { break }
+    print $"(ansi dark_gray)  ceph ($status); waiting(ansi reset)"
+    sleep 15sec
+  }
+  $healthy
+}
+
+# Go duration to nu duration. `--wait-timeout` is spelled for talosctl ("10m", "90s"); nu's `into
+# duration` rejects those and wants "min", "sec", "hr".
+def go-duration []: string -> duration {
+  let raw = $in
+  let parts = ($raw | str lowercase | parse --regex '(?<n>\d+)(?<u>ms|us|ns|s|m|h)')
+  if ($parts | is-empty) {
+    error make { msg: $"not a duration: ($raw)", help: "use a Go duration such as 10m, 90s or 1h" }
+  }
+  $parts
+  | reduce --fold 0ns {|p, acc|
+    let unit = (match $p.u { "s" => "sec", "m" => "min", "h" => "hr", "us" => "µs", _ => $p.u })
+    $acc + ($"($p.n)($unit)" | into duration)
+  }
+}
+
+# Gate between nodes. `talosctl health` covers etcd quorum and the control plane but not storage,
+# so Ceph is checked too.
+def wait-healthy [timeout: string]: nothing -> bool {
+  let r = (^talosctl health --wait-timeout $timeout | complete)
+  if $r.exit_code != 0 {
+    print $"(ansi red)  talosctl health failed: ($r.stderr | first-line)(ansi reset)"
+    return false
+  }
+  wait-ceph ($timeout | go-duration)
+}
+
+# Reboot one node at a time, gating on health between. `talosctl reboot` already drains the node
+# and waits for the boot; this adds the ordering and the gates.
+def rolling-reboot [nodes: list<string>, timeout: string]: nothing -> nothing {
+  $timeout | go-duration # fail now, not after the first node is down
+  let order = (reboot-order $nodes)
+  print $"Rolling reboot in order: ($order | str join ', ')"
+  if not (confirm $"Reboot ($order | length) node\(s) one at a time?") { return }
+
+  for node in $order {
+    print $"(ansi cyan)→(ansi reset) rebooting ($node)"
+    ^talosctl reboot --nodes $node --mode powercycle
+    if $node == ($order | last) { break }
+    print $"(ansi cyan)→(ansi reset) waiting for the cluster to settle"
+    if not (wait-healthy $timeout) {
+      if not (confirm $"Cluster did not report healthy within ($timeout). Continue anyway?") {
+        error make { msg: $"rolling reboot stopped after ($node)" }
+      }
+    }
+  }
+}
+
+# Upgrade, reboot, reset or shut down nodes. `reboot` with no node rolls every declared node; the
+# destructive actions always need one named.
+export def lifecycle [
+  action: string@lifecycle-actions
+  ...nodes: string
+  --wait-timeout: string = "10m"
+]: nothing -> nothing {
+  if $action not-in (lifecycle-actions) {
+    error make {
+      msg: $"unknown action: ($action)"
+      label: { text: $"one of: (lifecycle-actions | str join ', ')", span: (metadata $action).span }
+    }
+  }
+  if $action == "reboot" and ($nodes | is-empty) {
+    return (rolling-reboot (node-names) $wait_timeout)
+  }
+  if $action == "reboot" and ($nodes | length) > 1 {
+    return (rolling-reboot $nodes $wait_timeout)
+  }
+  if ($nodes | length) != 1 {
+    error make {
+      msg: $"($action) needs exactly one node"
+      help: "only reboot rolls across nodes; name the node to upgrade, reset or shut down"
+    }
+  }
+
+  let node = ($nodes | first)
   match $action {
     "upgrade" => {
       let image = (machine-image $node)
@@ -412,12 +572,6 @@ export def lifecycle [action: string@lifecycle-actions, node: string]: nothing -
     }
     "shutdown" => {
       if (confirm $"Shutdown node ($node)?") { ^talosctl shutdown --nodes $node --force }
-    }
-    _ => {
-      error make {
-        msg: $"unknown action: ($action)"
-        label: { text: $"one of: (lifecycle-actions | str join ', ')", span: (metadata $action).span }
-      }
     }
   }
 }

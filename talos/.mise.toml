@@ -54,18 +54,20 @@ complete "node" run="mise run //talos:node-names"
 run = 'use {{ config_root }}/talos.nu; talos diff ...($env.usage_node? | default "" | split row " " | where {|n| $n != "" })'
 
 [tasks.apply-config]
-description = "Apply the rendered machine config to a node."
+description = "Apply the rendered machine config to a node (all nodes by default)."
 alias = "tac"
 quiet = true
 shell = "nu --no-config-file -c"
 usage = '''
-arg "<node>"
+arg "[node]" var=#true
 complete "node" run="mise run //talos:node-names"
-arg "[args]" var=#true
+flag "--mode <mode>" help="apply mode; auto is refused for more than one node" {
+  choices "no-reboot" "staged" "auto" "try"
+}
 '''
 run = '''
 use {{ config_root }}/talos.nu
-talos apply $env.usage_node ...($env.usage_args? | default "" | split row " " | where {|arg| $arg != "" })
+talos apply ...($env.usage_node? | default "" | split row " " | where {|n| $n != "" }) --mode ($env.usage_mode? | default "no-reboot")
 '''
 
 [tasks.gen-talosconfig]
@@ -92,14 +94,18 @@ arg "<version>"
 run = 'use {{ config_root }}/talos.nu; talos download-image $env.usage_version'
 
 [tasks.lifecycle]
-description = "Perform lifecycle actions on a node"
+description = "Perform lifecycle actions on a node (reboot with no node rolls the cluster)"
 quiet = true
 shell = "nu --no-config-file -c"
 usage = '''
 arg "<action>" {
   choices "upgrade" "reboot" "reset" "shutdown"
 }
-arg "<node>"
+arg "[node]" var=#true
 complete "node" run="mise run //talos:node-names"
+flag "--wait-timeout <duration>" help="how long to wait for health between rolling reboots"
 '''
-run = 'use {{ config_root }}/talos.nu; talos lifecycle $env.usage_action $env.usage_node'
+run = '''
+use {{ config_root }}/talos.nu
+talos lifecycle $env.usage_action ...($env.usage_node? | default "" | split row " " | where {|n| $n != "" }) --wait-timeout ($env.usage_wait_timeout? | default "10m")
+'''
