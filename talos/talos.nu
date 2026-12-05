@@ -378,22 +378,18 @@ export def show [node: string]: nothing -> any {
   }
 }
 
-# Modes `apply` accepts, for shell completion. `auto` reboots the node when the change needs it;
-# the others never do — `no-reboot` fails instead, `staged` writes the config for the next boot,
-# `try` applies it for `--timeout` and rolls back.
+# Modes `apply` accepts, for shell completion. Only `auto` reboots.
 def apply-modes []: nothing -> list<string> {
   ["no-reboot" "staged" "auto" "try"]
 }
 
-# Show each node's dry-run diff in the same table `diff` renders, then apply them on one
-# confirmation. With no argument every declared node is targeted. Shared layers resolve once and
-# each config is rendered once and reused for the dry run and the apply, so a run over the whole
-# cluster still costs one `op document get` and one factory POST.
+# Dry-run each node into the table `diff` renders, then apply on one confirmation. No argument
+# targets every declared node; shared layers resolve once, so a whole-cluster run still costs one
+# `op document get` and one factory POST.
 #
-# `apply-config` has no `--wait`: it returns as soon as the node accepts the config and any reboot
-# happens after. Applying `auto` to several nodes would therefore reboot them together and cost
-# etcd its quorum, so the default is `no-reboot` and multi-node `auto` is refused — stage the
-# config instead and take the reboots one node at a time through `lifecycle`.
+# `apply-config` has no `--wait` — it returns before any reboot happens. Multi-node `auto` would
+# therefore reboot the control plane all at once, so the default is `no-reboot` and multi-node
+# `auto` is refused.
 export def apply [...nodes: string, --mode: string@apply-modes = "no-reboot"]: nothing -> nothing {
   if $mode not-in (apply-modes) {
     error make {
@@ -442,8 +438,7 @@ def lifecycle-actions []: nothing -> list<string> {
   ["upgrade" "reboot" "reset" "shutdown"]
 }
 
-# Rolling-reboot order: workers first, then control planes, so the storage and workload nodes are
-# already back before the control plane is disturbed at all.
+# Workers before control planes, so storage is back before the control plane is touched.
 def reboot-order [nodes: list<string>]: nothing -> list<string> {
   let typed = ($nodes | each {|n| { node: $n, type: (machine-type $n) } })
   [
@@ -452,9 +447,8 @@ def reboot-order [nodes: list<string>]: nothing -> list<string> {
   ]
 }
 
-# What the Rook toolbox reports, as a bare status string. A cluster with no toolbox has no Ceph
-# gate to apply and answers "absent" rather than blocking the roll; an unreachable API answers
-# "unreachable", which the caller retries rather than treating as failure.
+# Rook toolbox health as a bare status. "absent" when there is no toolbox to gate on, which skips
+# the gate; "unreachable" when the API fails, which the caller retries.
 def ceph-status []: nothing -> string {
   let probe = (^kubectl --namespace rook-ceph get deploy rook-ceph-tools --ignore-not-found --output name | complete)
   if $probe.exit_code != 0 { return "unreachable" }
@@ -464,9 +458,7 @@ def ceph-status []: nothing -> string {
   try { $r.stdout | from json | get --optional status | default "unknown" } catch { "unknown" }
 }
 
-# Poll Ceph until it reports HEALTH_OK or the deadline passes. HEALTH_WARN is not accepted: after a
-# node comes back its OSDs peer again, and moving to the next node mid-peer is what turns one
-# node's reboot into the cluster's outage.
+# Poll Ceph to HEALTH_OK or the deadline. HEALTH_WARN is rejected: the OSDs are still peering.
 def wait-ceph [timeout: duration]: nothing -> bool {
   let deadline = ((date now) + $timeout)
   mut healthy = false
@@ -488,9 +480,8 @@ def wait-ceph [timeout: duration]: nothing -> bool {
   $healthy
 }
 
-# A Go duration as nu's duration. `--wait-timeout` is spelled the way talosctl spells it, so "10m"
-# has to keep meaning ten minutes — but nu's `into duration` reads "m" as an invalid unit and wants
-# "min". Translating here keeps one timeout spelling for the caller instead of two.
+# Go duration to nu duration. `--wait-timeout` is spelled for talosctl ("10m", "90s"); nu's `into
+# duration` rejects those and wants "min", "sec", "hr".
 def go-duration []: string -> duration {
   let raw = $in
   let parts = ($raw | str lowercase | parse --regex '(?<n>\d+)(?<u>ms|us|ns|s|m|h)')
@@ -504,8 +495,8 @@ def go-duration []: string -> duration {
   }
 }
 
-# Gate between nodes: the cluster's own health check, then Ceph. `talosctl health` covers etcd
-# quorum and control-plane readiness but says nothing about storage, so both have to pass.
+# Gate between nodes. `talosctl health` covers etcd quorum and the control plane but not storage,
+# so Ceph is checked too.
 def wait-healthy [timeout: string]: nothing -> bool {
   let r = (^talosctl health --wait-timeout $timeout | complete)
   if $r.exit_code != 0 {
@@ -515,11 +506,10 @@ def wait-healthy [timeout: string]: nothing -> bool {
   wait-ceph ($timeout | go-duration)
 }
 
-# Reboot nodes one at a time, waiting for each to return and for the cluster to settle before
-# touching the next. `talosctl reboot` already drains the Kubernetes node and waits for the boot to
-# complete, so the value added here is ordering plus the health and Ceph gates between nodes.
+# Reboot one node at a time, gating on health between. `talosctl reboot` already drains the node
+# and waits for the boot; this adds the ordering and the gates.
 def rolling-reboot [nodes: list<string>, timeout: string]: nothing -> nothing {
-  $timeout | go-duration # reject a malformed timeout now, not after the first node is down
+  $timeout | go-duration # fail now, not after the first node is down
   let order = (reboot-order $nodes)
   print $"Rolling reboot in order: ($order | str join ', ')"
   if not (confirm $"Reboot ($order | length) node\(s) one at a time?") { return }
@@ -537,9 +527,8 @@ def rolling-reboot [nodes: list<string>, timeout: string]: nothing -> nothing {
   }
 }
 
-# Upgrade, reboot, reset or shut down nodes. `reboot` with no node rolls through every declared
-# node; the destructive actions always need a node named explicitly, so there is no way to reset or
-# shut down the cluster by forgetting an argument.
+# Upgrade, reboot, reset or shut down nodes. `reboot` with no node rolls every declared node; the
+# destructive actions always need one named.
 export def lifecycle [
   action: string@lifecycle-actions
   ...nodes: string
