@@ -54,18 +54,20 @@ complete "node" run="mise run //talos:node-names"
 run = 'use {{ config_root }}/talos.nu; talos diff ...($env.usage_node? | default "" | split row " " | where {|n| $n != "" })'
 
 [tasks.apply-config]
-description = "Apply the rendered machine config to a node."
+description = "Apply the rendered machine config to a node (all nodes by default)."
 alias = "tac"
 quiet = true
 shell = "nu --no-config-file -c"
 usage = '''
-arg "<node>"
+arg "[node]" var=#true
 complete "node" run="mise run //talos:node-names"
-arg "[args]" var=#true
+flag "--mode <mode>" help="apply mode; auto is refused for more than one node" {
+  choices "no-reboot" "staged" "auto" "try"
+}
 '''
 run = '''
 use {{ config_root }}/talos.nu
-talos apply $env.usage_node ...($env.usage_args? | default "" | split row " " | where {|arg| $arg != "" })
+talos apply ...($env.usage_node? | default "" | split row " " | where {|n| $n != "" }) --mode ($env.usage_mode? | default "no-reboot")
 '''
 
 [tasks.gen-talosconfig]

@@ -378,15 +378,62 @@ export def show [node: string]: nothing -> any {
   }
 }
 
-# Show a node's dry-run diff in the same table `diff` renders, then apply it on confirmation. The
-# config is rendered once and reused for the dry run and the apply, so one confirmation costs one
-# `op inject` and one factory POST.
-export def apply [node: string, ...args: string]: nothing -> nothing {
-  let config = (render $node)
-  let row = (diff-row $node $config $args (col-budget [$node]))
-  if $row != null { print [$row] }
-  if (confirm $"Apply above config to node ($node)?") {
-    $config | ^talosctl apply-config --nodes $node --file /dev/stdin ...$args
+# Modes `apply` accepts, for shell completion. `auto` reboots the node when the change needs it;
+# the others never do — `no-reboot` fails instead, `staged` writes the config for the next boot,
+# `try` applies it for `--timeout` and rolls back.
+def apply-modes []: nothing -> list<string> {
+  ["no-reboot" "staged" "auto" "try"]
+}
+
+# Show each node's dry-run diff in the same table `diff` renders, then apply them on one
+# confirmation. With no argument every declared node is targeted. Shared layers resolve once and
+# each config is rendered once and reused for the dry run and the apply, so a run over the whole
+# cluster still costs one `op document get` and one factory POST.
+#
+# `apply-config` has no `--wait`: it returns as soon as the node accepts the config and any reboot
+# happens after. Applying `auto` to several nodes would therefore reboot them together and cost
+# etcd its quorum, so the default is `no-reboot` and multi-node `auto` is refused — stage the
+# config instead and take the reboots one node at a time through `lifecycle`.
+export def apply [...nodes: string, --mode: string@apply-modes = "no-reboot"]: nothing -> nothing {
+  if $mode not-in (apply-modes) {
+    error make {
+      msg: $"unknown mode: ($mode)"
+      label: { text: $"one of: (apply-modes | str join ', ')", span: (metadata $mode).span }
+    }
+  }
+  let targets = (if ($nodes | is-empty) { node-names } else { $nodes })
+  if $mode == "auto" and ($targets | length) > 1 {
+    error make {
+      msg: "--mode=auto reboots every target at once"
+      help: $"apply --mode=staged to ($targets | length) nodes, then reboot them one at a time"
+    }
+  }
+  let args = ["--mode" $mode]
+  let budget = (col-budget $targets)
+  let shared = (resolved-layers ($targets | each {|n| machine-type $n } | uniq))
+
+  let pending = (
+    $targets
+    | each {|n|
+      try {
+        let config = (render $n $shared)
+        let row = (diff-row $n $config $args $budget)
+        if $row == null { null } else { { node: $n, config: $config, row: $row } }
+      } catch {|e|
+        print $"(ansi red)✗(ansi reset) ($n): ($e.msg | first-line)"
+        null
+      }
+    }
+    | compact
+  )
+  if ($pending | is-empty) { return }
+  print ($pending | get row)
+
+  let what = $"($pending | length) node\(s) in ($mode) mode"
+  if (confirm $"Apply above config to ($what)?") {
+    for p in $pending {
+      $p.config | ^talosctl apply-config --nodes $p.node --file /dev/stdin ...$args
+    }
   }
 }
 
