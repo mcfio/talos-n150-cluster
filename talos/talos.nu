@@ -442,8 +442,112 @@ def lifecycle-actions []: nothing -> list<string> {
   ["upgrade" "reboot" "reset" "shutdown"]
 }
 
-# Upgrade, reboot, reset or shut down a node.
-export def lifecycle [action: string@lifecycle-actions, node: string]: nothing -> nothing {
+# Rolling-reboot order: workers first, then control planes, so the storage and workload nodes are
+# already back before the control plane is disturbed at all.
+def reboot-order [nodes: list<string>]: nothing -> list<string> {
+  let typed = ($nodes | each {|n| { node: $n, type: (machine-type $n) } })
+  [
+    ...($typed | where type != "controlplane" | get node | sort)
+    ...($typed | where type == "controlplane" | get node | sort)
+  ]
+}
+
+# What the Rook toolbox reports, as a bare status string. A cluster with no toolbox has no Ceph
+# gate to apply and answers "absent" rather than blocking the roll; an unreachable API answers
+# "unreachable", which the caller retries rather than treating as failure.
+def ceph-status []: nothing -> string {
+  let probe = (^kubectl --namespace rook-ceph get deploy rook-ceph-tools --ignore-not-found --output name | complete)
+  if $probe.exit_code != 0 { return "unreachable" }
+  if ($probe.stdout | str trim | is-empty) { return "absent" }
+  let r = (^kubectl --namespace rook-ceph exec deploy/rook-ceph-tools -- ceph health --format json | complete)
+  if $r.exit_code != 0 { return "unreachable" }
+  try { $r.stdout | from json | get --optional status | default "unknown" } catch { "unknown" }
+}
+
+# Poll Ceph until it reports HEALTH_OK or the deadline passes. HEALTH_WARN is not accepted: after a
+# node comes back its OSDs peer again, and moving to the next node mid-peer is what turns one
+# node's reboot into the cluster's outage.
+def wait-ceph [timeout: duration]: nothing -> bool {
+  let deadline = ((date now) + $timeout)
+  mut healthy = false
+  loop {
+    let status = (ceph-status)
+    if $status == "absent" {
+      print $"(ansi dark_gray)  no rook toolbox; skipping the ceph gate(ansi reset)"
+      $healthy = true
+      break
+    }
+    if $status == "HEALTH_OK" {
+      $healthy = true
+      break
+    }
+    if (date now) > $deadline { break }
+    print $"(ansi dark_gray)  ceph ($status); waiting(ansi reset)"
+    sleep 15sec
+  }
+  $healthy
+}
+
+# Gate between nodes: the cluster's own health check, then Ceph. `talosctl health` covers etcd
+# quorum and control-plane readiness but says nothing about storage, so both have to pass.
+def wait-healthy [timeout: string]: nothing -> bool {
+  let r = (^talosctl health --wait-timeout $timeout | complete)
+  if $r.exit_code != 0 {
+    print $"(ansi red)  talosctl health failed: ($r.stderr | first-line)(ansi reset)"
+    return false
+  }
+  wait-ceph ($timeout | into duration)
+}
+
+# Reboot nodes one at a time, waiting for each to return and for the cluster to settle before
+# touching the next. `talosctl reboot` already drains the Kubernetes node and waits for the boot to
+# complete, so the value added here is ordering plus the health and Ceph gates between nodes.
+def rolling-reboot [nodes: list<string>, timeout: string]: nothing -> nothing {
+  let order = (reboot-order $nodes)
+  print $"Rolling reboot in order: ($order | str join ', ')"
+  if not (confirm $"Reboot ($order | length) node\(s) one at a time?") { return }
+
+  for node in $order {
+    print $"(ansi cyan)→(ansi reset) rebooting ($node)"
+    ^talosctl reboot --nodes $node --mode powercycle
+    if $node == ($order | last) { break }
+    print $"(ansi cyan)→(ansi reset) waiting for the cluster to settle"
+    if not (wait-healthy $timeout) {
+      if not (confirm $"Cluster did not report healthy within ($timeout). Continue anyway?") {
+        error make { msg: $"rolling reboot stopped after ($node)" }
+      }
+    }
+  }
+}
+
+# Upgrade, reboot, reset or shut down nodes. `reboot` with no node rolls through every declared
+# node; the destructive actions always need a node named explicitly, so there is no way to reset or
+# shut down the cluster by forgetting an argument.
+export def lifecycle [
+  action: string@lifecycle-actions
+  ...nodes: string
+  --wait-timeout: string = "10m"
+]: nothing -> nothing {
+  if $action not-in (lifecycle-actions) {
+    error make {
+      msg: $"unknown action: ($action)"
+      label: { text: $"one of: (lifecycle-actions | str join ', ')", span: (metadata $action).span }
+    }
+  }
+  if $action == "reboot" and ($nodes | is-empty) {
+    return (rolling-reboot (node-names) $wait_timeout)
+  }
+  if $action == "reboot" and ($nodes | length) > 1 {
+    return (rolling-reboot $nodes $wait_timeout)
+  }
+  if ($nodes | length) != 1 {
+    error make {
+      msg: $"($action) needs exactly one node"
+      help: "only reboot rolls across nodes; name the node to upgrade, reset or shut down"
+    }
+  }
+
+  let node = ($nodes | first)
   match $action {
     "upgrade" => {
       let image = (machine-image $node)
@@ -459,12 +563,6 @@ export def lifecycle [action: string@lifecycle-actions, node: string]: nothing -
     }
     "shutdown" => {
       if (confirm $"Shutdown node ($node)?") { ^talosctl shutdown --nodes $node --force }
-    }
-    _ => {
-      error make {
-        msg: $"unknown action: ($action)"
-        label: { text: $"one of: (lifecycle-actions | str join ', ')", span: (metadata $action).span }
-      }
     }
   }
 }
