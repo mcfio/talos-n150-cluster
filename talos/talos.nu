@@ -215,87 +215,6 @@ export def validate []: nothing -> table<node: string, result: string, detail: s
   } | collect
 }
 
-# Pad a pending run of removals/additions to equal length and append it to the paired output.
-# Pairing positionally is what makes a pure reordering line up across the two columns.
-def flush-run []: record -> record {
-  let acc = $in
-  let n = ([($acc.dels | length) ($acc.adds | length)] | math max)
-  let blank = { n: null, text: "", kind: null }
-  {
-    minus: ($acc.minus | append (0..<$n | each {|i| $acc.dels | get --optional $i | default $blank }))
-    plus: ($acc.plus | append (0..<$n | each {|i| $acc.adds | get --optional $i | default $blank }))
-    dels: []
-    adds: []
-    old: $acc.old
-    new: $acc.new
-  }
-}
-
-# Split a unified diff into aligned minus/plus columns. Context appears on both sides; a run of
-# changes is padded on the shorter side and flushed at the next context line, which keeps runs
-# aligned independently. Line numbers seed from the `@@` hunk header and advance per side — a
-# removal only moves the old counter, an addition only the new one, context both.
-def pair-runs []: string -> record<minus: list<any>, plus: list<any>> {
-  $in
-  | lines
-  | reduce --fold { minus: [], plus: [], dels: [], adds: [], old: 0, new: 0 } {|line, acc|
-    if (($line | str starts-with "--- ") or ($line | str starts-with "+++ ")) {
-      $acc
-    } else if ($line | str starts-with "@@") {
-      let hunk = ($line | parse --regex '@@ -(?<old>\d+)(?:,\d+)? \+(?<new>\d+)' | get --optional 0)
-      let flushed = ($acc | flush-run)
-      if $hunk == null {
-        $flushed
-      } else {
-        $flushed | update old ($hunk.old | into int) | update new ($hunk.new | into int)
-      }
-    } else {
-      let text = ($line | str substring 1..)
-      match ($line | str substring 0..<1) {
-        "-" => { $acc | update dels ($acc.dels | append { n: $acc.old, text: $text, kind: "del" }) | update old ($acc.old + 1) }
-        "+" => { $acc | update adds ($acc.adds | append { n: $acc.new, text: $text, kind: "add" }) | update new ($acc.new + 1) }
-        _ => {
-          let flushed = ($acc | flush-run)
-          $flushed
-          | update minus ($flushed.minus | append { n: $acc.old, text: $text, kind: "context" })
-          | update plus ($flushed.plus | append { n: $acc.new, text: $text, kind: "context" })
-          | update old ($acc.old + 1)
-          | update new ($acc.new + 1)
-        }
-      }
-    }
-  }
-  | flush-run
-  | select minus plus
-}
-
-# Render a column as delta's side-by-side gutter: right-aligned line number, `│`, then the line,
-# truncated to `budget`. Truncating rather than letting nu wrap the cell is what keeps one diff
-# line on one visual line, and so keeps the two sides aligned. Padding lines show an empty gutter.
-# Counting grapheme clusters keeps the cut off the middle of a multi-byte character.
-def column [budget: int]: list<any> -> string {
-  $in
-  | each {|e|
-    let num = (if $e.n == null { "    " } else { $e.n | into string | fill --alignment right --width 4 })
-    let text = (
-      if ($e.text | str length --grapheme-clusters) > $budget {
-        $"($e.text | str substring --grapheme-clusters 0..<($budget - 1))…"
-      } else {
-        $e.text
-      }
-    )
-    let colour = (
-      match $e.kind {
-        "del" => "red"
-        "add" => "green"
-        _ => "default_dimmed"
-      }
-    )
-    $"(ansi default_dimmed)($num)│(ansi reset)(ansi $colour)($text)(ansi reset)"
-  }
-  | str join "\n"
-}
-
 # A node's dry-run config diff, as the raw unified-diff body. talosctl writes the dry-run summary
 # and the diff to stderr, so both streams are captured and searched. The config is passed in rather
 # than rendered here, so `apply` can dry-run and apply the same bytes from one render.
@@ -305,22 +224,6 @@ def dry-run-body [node: string, config: string, args: list<string>]: nothing -> 
     error make { msg: $"talosctl apply-config failed: ($r.stderr | first-line)" }
   }
   [$r.stdout $r.stderr] | str join "\n" | split row "Config diff:" | get --optional 1 | default "" | str trim
-}
-
-# Width available to each diff column. Nu's table borders cost 14 columns across four columns; the
-# two diff columns split what is left, minus the 5-column `NNNN│` gutter each one carries. 80 is
-# nu's own default when there is no terminal.
-def col-budget [targets: list<string>, width?: int]: nothing -> int {
-  let total = (
-    if $width != null {
-      $width
-    } else {
-      let c = (term size | get columns)
-      if $c < 40 { 80 } else { $c }
-    }
-  )
-  let node_w = ([...($targets | each {|n| $n | str length }) 4] | math max)
-  [((($total - 14 - $node_w) // 2) - 5) 20] | math max
 }
 
 # Count of changed lines in a unified-diff body. `--- a` / `+++ b` are the diff's own headers; a
@@ -333,38 +236,48 @@ def changed-lines []: string -> int {
   | length
 }
 
-# One node's diff row, or null when it already matches. Prints the per-node header line either way.
-def diff-row [node: string, config: string, args: list<string>, budget: int]: nothing -> any {
+# Print a unified-diff body side by side. `--config /dev/null` pins the output against ~/.gitconfig.
+# `hunk,100` gives add-only and remove-only hunks the full width, and falls back to unified under
+# 100 columns. delta is ambient rather than a mise tool, so an absent delta prints the plain body.
+def render-diff []: string -> nothing {
+  let body = $in
+  if (which delta | is-empty) {
+    print $body
+  } else {
+    (
+      $body
+      | ^delta --config /dev/null --side-by-side=hunk,100 --paging never
+        --file-style omit --hunk-header-style omit
+    )
+  }
+}
+
+# Print one node's diff. True when it differs, which is what `apply` collects.
+def diff-node [node: string, config: string, args: list<string>]: nothing -> bool {
   let body = (dry-run-body $node $config $args)
   let changed = ($body | changed-lines)
   if $changed == 0 {
     print $"(ansi green)✓(ansi reset) ($node) matches its rendered config"
-    return null
+    return false
   }
   print $"(ansi yellow)⚠(ansi reset) ($node): ($changed) changed lines"
-  let paired = ($body | pair-runs)
-  { node: $node, "-": ($paired.minus | column $budget), "+": ($paired.plus | column $budget) }
+  $body | render-diff
+  true
 }
 
 # Diff each node's rendered config against what it is running — `apply` without the apply. With no
-# argument every declared node is checked; nodes that already match report and take no table row. A
-# node that cannot be reached or rendered takes an error row, so one down node still leaves a diff
-# for the rest. `--width` sizes the cells only, so it has to be paired with the renderer to be
-# useful: `talos diff --width 200 | table --width 200`.
-export def diff [...nodes: string, --width: int]: nothing -> table<node: string, "-": string, "+": string> {
+# argument every declared node is checked. A node that cannot be reached or rendered reports its
+# error and does not stop the rest.
+export def diff [...nodes: string]: nothing -> nothing {
   let targets = (if ($nodes | is-empty) { node-names } else { $nodes })
-  let budget = (col-budget $targets $width)
   let shared = (resolved-layers ($targets | each {|n| machine-type $n } | uniq))
-  $targets
-  | each {|n|
+  for n in $targets {
     try {
-      diff-row $n (render $n $shared) [] $budget
+      diff-node $n (render $n $shared) []
     } catch {|e|
       print $"(ansi red)✗(ansi reset) ($n): ($e.msg | first-line)"
-      { node: $n, "-": $"(ansi red)($e.msg | first-line)(ansi reset)", "+": "" }
     }
   }
-  | compact
 }
 
 # Render a node's config. Routed through `bat`, which highlights on a terminal and passes bytes
@@ -383,7 +296,7 @@ def apply-modes []: nothing -> list<string> {
   ["no-reboot" "staged" "auto" "try"]
 }
 
-# Dry-run each node into the table `diff` renders, then apply on one confirmation. No argument
+# Dry-run each node, printing the same diff `diff` does, then apply on one confirmation. No argument
 # targets every declared node; shared layers resolve once, so a whole-cluster run still costs one
 # `op document get` and one factory POST.
 #
@@ -405,7 +318,6 @@ export def apply [...nodes: string, --mode: string@apply-modes = "no-reboot"]: n
     }
   }
   let args = ["--mode" $mode]
-  let budget = (col-budget $targets)
   let shared = (resolved-layers ($targets | each {|n| machine-type $n } | uniq))
 
   let pending = (
@@ -413,8 +325,7 @@ export def apply [...nodes: string, --mode: string@apply-modes = "no-reboot"]: n
     | each {|n|
       try {
         let config = (render $n $shared)
-        let row = (diff-row $n $config $args $budget)
-        if $row == null { null } else { { node: $n, config: $config, row: $row } }
+        if (diff-node $n $config $args) { { node: $n, config: $config } } else { null }
       } catch {|e|
         print $"(ansi red)✗(ansi reset) ($n): ($e.msg | first-line)"
         null
@@ -423,7 +334,6 @@ export def apply [...nodes: string, --mode: string@apply-modes = "no-reboot"]: n
     | compact
   )
   if ($pending | is-empty) { return }
-  print ($pending | get row)
 
   let what = $"($pending | length) node\(s) in ($mode) mode"
   if (confirm $"Apply above config to ($what)?") {
