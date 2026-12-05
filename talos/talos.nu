@@ -148,7 +148,8 @@ export def config-version []: nothing -> string {
 }
 
 # Live cluster membership, or an empty list when the cluster is unreachable. Only the call is
-# guarded, so a change in talosctl's output shape surfaces instead of reading as "offline".
+# guarded, so a change in talosctl's output shape surfaces instead of reading as "offline". Every
+# configured endpoint answers with the full member list, hence the uniq-by.
 def members []: nothing -> list<any> {
   let out = (try { ^talosctl get members --output yaml } catch { null })
   if $out == null { return [] }
@@ -159,6 +160,7 @@ def members []: nothing -> list<any> {
     type: $m.spec.machineType
     running: ($m.spec.operatingSystem | parse --regex '\((?<v>v[^)]+)\)' | get --optional v.0 | default "?")
   } }
+  | uniq-by node
 }
 
 # Live machine stage and readiness, or an empty list when the cluster is unreachable.
@@ -169,23 +171,25 @@ def machine-status [names: list<string>]: nothing -> list<any> {
 }
 
 # Inventory of declared nodes joined with live cluster state. Degrades to the repo's view alone
-# when the cluster is unreachable, which is the state you are in during a recovery.
+# when the cluster is unreachable, which is the state you are in during a recovery. Left joins, so
+# a node the cluster has never heard of still takes a row.
 export def nodes []: nothing -> table<node: string, type: string, pinned: string, running: string, stage: string, state: string> {
   let pinned = (config-version)
-  let names = (node-names)
-  let live = (members)
-  let status = (machine-status $names)
-  $names | each {|n|
-    let declared = (machine-type $n)
-    let m = ($live | where node == $n | get --optional 0)
-    let s = ($status | where node == $n | get --optional 0)
-    let running = (if $m == null { null } else { $m.running })
+  let declared = (node-names | each {|n| { node: $n, declared: (machine-type $n) } })
+  let live = (members | select node running)
+  let status = (machine-status ($declared | get node))
+  $declared
+  | join --left $live node
+  | join --left $status node
+  | each {|r|
+    let running = ($r | get --optional running)
+    let stage = ($r | get --optional stage)
     {
-      node: $n
-      type: (if $declared == "controlplane" { $"(ansi cyan)($declared)(ansi reset)" } else { $"(ansi default_dimmed)($declared)(ansi reset)" })
+      node: $r.node
+      type: (if $r.declared == "controlplane" { $"(ansi cyan)($r.declared)(ansi reset)" } else { $"(ansi default_dimmed)($r.declared)(ansi reset)" })
       pinned: $pinned
       running: (if $running == null { $"(ansi default_dimmed)—(ansi reset)" } else if $running == $pinned { $running } else { $"(ansi red)($running)(ansi reset)" })
-      stage: (if $s == null { $"(ansi default_dimmed)—(ansi reset)" } else if $s.ready { $"(ansi green)($s.stage)(ansi reset)" } else { $"(ansi yellow)($s.stage) not ready(ansi reset)" })
+      stage: (if $stage == null { $"(ansi default_dimmed)—(ansi reset)" } else if ($r | get --optional ready) == true { $"(ansi green)($stage)(ansi reset)" } else { $"(ansi yellow)($stage) not ready(ansi reset)" })
       state: (
         if $running == null { $"(ansi default_dimmed)offline(ansi reset)" }
         else if $running == $pinned { $"(ansi green)✓ current(ansi reset)" }
@@ -371,41 +375,24 @@ def ceph-status []: nothing -> string {
   try { $r.stdout | from json | get --optional status | default "unknown" } catch { "unknown" }
 }
 
-# Poll Ceph to HEALTH_OK or the deadline. HEALTH_WARN is rejected: the OSDs are still peering.
-def wait-ceph [timeout: duration]: nothing -> bool {
-  let deadline = ((date now) + $timeout)
-  mut healthy = false
-  loop {
+# Poll Ceph to HEALTH_OK or the budget. HEALTH_WARN is rejected: the OSDs are still peering. The
+# budget is a fixed iteration count, not --wait-timeout, so no Go duration has to be parsed into a
+# nu one. `ceph health` is read live, so it cannot predate the reboot.
+const CEPH_TRIES = 40
+const CEPH_INTERVAL = 15sec
+
+def wait-ceph []: nothing -> bool {
+  for _ in 1..$CEPH_TRIES {
     let status = (ceph-status)
     if $status == "absent" {
       print $"(ansi dark_gray)  no ceph gate available; skipping(ansi reset)"
-      $healthy = true
-      break
+      return true
     }
-    if $status == "HEALTH_OK" {
-      $healthy = true
-      break
-    }
-    if (date now) > $deadline { break }
+    if $status == "HEALTH_OK" { return true }
     print $"(ansi dark_gray)  ceph ($status); waiting(ansi reset)"
-    sleep 15sec
+    sleep $CEPH_INTERVAL
   }
-  $healthy
-}
-
-# Go duration to nu duration. `--wait-timeout` is spelled for talosctl ("10m", "90s"); nu's `into
-# duration` rejects those and wants "min", "sec", "hr".
-def go-duration []: string -> duration {
-  let raw = $in
-  let parts = ($raw | str lowercase | parse --regex '(?<n>\d+)(?<u>ms|us|ns|s|m|h)')
-  if ($parts | is-empty) {
-    error make { msg: $"not a duration: ($raw)", help: "use a Go duration such as 10m, 90s or 1h" }
-  }
-  $parts
-  | reduce --fold 0ns {|p, acc|
-    let unit = (match $p.u { "s" => "sec", "m" => "min", "h" => "hr", "us" => "µs", _ => $p.u })
-    $acc + ($"($p.n)($unit)" | into duration)
-  }
+  false
 }
 
 # Gate between nodes. `talosctl health` covers etcd quorum and the control plane but not storage,
@@ -416,13 +403,16 @@ def wait-healthy [timeout: string]: nothing -> bool {
     print $"(ansi red)  talosctl health failed: ($r.stderr | first-line)(ansi reset)"
     return false
   }
-  wait-ceph ($timeout | go-duration)
+  wait-ceph
 }
 
 # Reboot one node at a time, gating on health between. `talosctl reboot` already drains the node
 # and waits for the boot; this adds the ordering and the gates.
 def rolling-reboot [nodes: list<string>, timeout: string]: nothing -> nothing {
-  $timeout | go-duration # fail now, not after the first node is down
+  # Reject a bad --wait-timeout now, not after the first node is down.
+  if not ($timeout =~ '^(\d+(ns|us|ms|s|m|h))+$') {
+    error make { msg: $"not a duration: ($timeout)", help: "use a Go duration such as 10m, 90s or 1h" }
+  }
   let order = (reboot-order $nodes)
   print $"Rolling reboot in order: ($order | str join ', ')"
   if not (confirm $"Reboot ($order | length) node\(s) one at a time?") { return }
