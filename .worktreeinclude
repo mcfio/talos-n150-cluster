@@ -1,0 +1,10 @@
+# Gitignored files copied from the main checkout into each Claude worktree
+# (.claude/worktrees/*). Both are credentials, so they are never committed, but
+# mise points TALOSCONFIG and KUBECONFIG at the repo root of whichever checkout
+# is active. Without them a worktree fails every talosctl call with
+# "error constructing client: failed to determine endpoints", which reads like
+# an unreachable cluster rather than a missing file.
+#
+# Treat these as read-only snapshots: regenerate them in the main checkout.
+talosconfig
+kubeconfig
