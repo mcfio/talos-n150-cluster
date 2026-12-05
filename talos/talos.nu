@@ -488,6 +488,22 @@ def wait-ceph [timeout: duration]: nothing -> bool {
   $healthy
 }
 
+# A Go duration as nu's duration. `--wait-timeout` is spelled the way talosctl spells it, so "10m"
+# has to keep meaning ten minutes — but nu's `into duration` reads "m" as an invalid unit and wants
+# "min". Translating here keeps one timeout spelling for the caller instead of two.
+def go-duration []: string -> duration {
+  let raw = $in
+  let parts = ($raw | str lowercase | parse --regex '(?<n>\d+)(?<u>ms|us|ns|s|m|h)')
+  if ($parts | is-empty) {
+    error make { msg: $"not a duration: ($raw)", help: "use a Go duration such as 10m, 90s or 1h" }
+  }
+  $parts
+  | reduce --fold 0ns {|p, acc|
+    let unit = (match $p.u { "s" => "sec", "m" => "min", "h" => "hr", "us" => "µs", _ => $p.u })
+    $acc + ($"($p.n)($unit)" | into duration)
+  }
+}
+
 # Gate between nodes: the cluster's own health check, then Ceph. `talosctl health` covers etcd
 # quorum and control-plane readiness but says nothing about storage, so both have to pass.
 def wait-healthy [timeout: string]: nothing -> bool {
@@ -496,13 +512,14 @@ def wait-healthy [timeout: string]: nothing -> bool {
     print $"(ansi red)  talosctl health failed: ($r.stderr | first-line)(ansi reset)"
     return false
   }
-  wait-ceph ($timeout | into duration)
+  wait-ceph ($timeout | go-duration)
 }
 
 # Reboot nodes one at a time, waiting for each to return and for the cluster to settle before
 # touching the next. `talosctl reboot` already drains the Kubernetes node and waits for the boot to
 # complete, so the value added here is ordering plus the health and Ceph gates between nodes.
 def rolling-reboot [nodes: list<string>, timeout: string]: nothing -> nothing {
+  $timeout | go-duration # reject a malformed timeout now, not after the first node is down
   let order = (reboot-order $nodes)
   print $"Rolling reboot in order: ($order | str join ', ')"
   if not (confirm $"Reboot ($order | length) node\(s) one at a time?") { return }
