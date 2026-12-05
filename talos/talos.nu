@@ -447,9 +447,12 @@ def reboot-order [nodes: list<string>]: nothing -> list<string> {
   ]
 }
 
-# Rook toolbox health as a bare status. "absent" when there is no toolbox to gate on, which skips
-# the gate; "unreachable" when the API fails, which the caller retries.
+# Rook toolbox health as a bare status. "absent" when there is nothing to gate on, which skips the
+# gate; "unreachable" when the API fails, which the caller retries.
 def ceph-status []: nothing -> string {
+  # kubectl is ambient rather than a mise tool, and nu hard-errors on a missing binary even with
+  # `complete`, which would abort a roll mid-flight.
+  if (which kubectl | is-empty) { return "absent" }
   let probe = (^kubectl --namespace rook-ceph get deploy rook-ceph-tools --ignore-not-found --output name | complete)
   if $probe.exit_code != 0 { return "unreachable" }
   if ($probe.stdout | str trim | is-empty) { return "absent" }
@@ -465,7 +468,7 @@ def wait-ceph [timeout: duration]: nothing -> bool {
   loop {
     let status = (ceph-status)
     if $status == "absent" {
-      print $"(ansi dark_gray)  no rook toolbox; skipping the ceph gate(ansi reset)"
+      print $"(ansi dark_gray)  no ceph gate available; skipping(ansi reset)"
       $healthy = true
       break
     }
