@@ -18,6 +18,16 @@ spec:
       mode: none
     persistence:
       existingClaim: miru
+    artworkCache:
+      diskDir: /cache/artwork
+      diskMaxMb: 512
+    extraVolumes:
+      - name: cache
+        persistentVolumeClaim:
+          claimName: miru-cache
+    extraVolumeMounts:
+      - name: cache
+        mountPath: /cache
     server:
       trustProxyHeaders: true
     httpRoute:
