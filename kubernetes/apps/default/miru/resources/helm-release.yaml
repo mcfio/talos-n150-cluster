@@ -16,6 +16,8 @@ spec:
     existingSecret: miru
     auth:
       mode: none
+    tautulliCompat:
+      enabled: true
     persistence:
       existingClaim: miru
     artworkCache:
