@@ -5,5 +5,6 @@ kind: Kustomization
 resources:
   - ./oci-repository.yaml
   - ./external-secret.yaml
+  - ./persistent-volume-claim.yaml
   - ./helm-release.yaml
   - ./grafana-dashboard.yaml
