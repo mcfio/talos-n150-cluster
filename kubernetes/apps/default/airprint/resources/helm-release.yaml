@@ -18,7 +18,7 @@ spec:
           app:
             image:
               repository: chuckcharlie/cups-avahi-airprint
-              tag: 2.2.0@sha256:9cb48e29722dcf35a7c84c95dddca7ce96c1fde516fb8b9b788d2a1d77aca39c
+              tag: 2.2.1@sha256:522d2c6d203ca669cf72a28eb3bca4b8189051c0045e75bed3ebcbc6f417d57d
             env:
               TZ: Canada/Eastern
               AVAHI_HOSTNAME: airprint
