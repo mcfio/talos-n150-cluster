@@ -18,7 +18,7 @@ spec:
           app:
             image:
               repository: ghcr.io/listenarrs/listenarr
-              tag: canary@sha256:8d30a21918dc130d38f4c5e3ad5e9b3a8b8152670ae1d9ab82aa8b2e66e3b725
+              tag: canary@sha256:4ad5cf032f66697a0da6d497bcf0b1125cf999ad7efe7554884a5f0da7a92252
             env:
               TZ: Canada/Eastern
               PUID: "568"
