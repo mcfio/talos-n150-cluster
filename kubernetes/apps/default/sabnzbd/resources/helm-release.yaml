@@ -29,6 +29,8 @@ spec:
                 {{ .Release.Name }}.{{ .Release.Namespace }}.svc.cluster,
                 {{ .Release.Name }}.{{ .Release.Namespace }}.svc.cluster.local,
                 sabnzbd.milton.mcf.io
+              SABNZBD__VERIFY_XFF_HEADER: 1
+              SABNZBD__XFF_TRUSTED_HOSTS: 10.45.0.0/16
             envFrom:
               - secretRef:
                   name: "{{ .Release.Name }}"
