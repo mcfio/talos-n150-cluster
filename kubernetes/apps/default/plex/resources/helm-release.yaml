@@ -18,7 +18,7 @@ spec:
               repository: ghcr.io/home-operations/plex
               tag: 1.43.6.11212@sha256:afd4533e19711e14c95f2f39d2fefe73076e4959a130f8bde8bbb048e2ad2821
             env:
-              TZ: Canada/Eastern
+              TZ: America/Toronto
               PLEX_ADVERTISE_URL: http://192.168.46.110:32400,http://plex.default.svc.cluster.local:32400,https://{{ .Release.Name }}.mcf.io:443
               PLEX_NO_AUTH_NETWORKS: 192.168.0.0/255.255.0.0
             probes:

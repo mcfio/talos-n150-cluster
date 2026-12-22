@@ -20,7 +20,7 @@ spec:
               repository: ghcr.io/home-operations/sonarr
               tag: 5.0.0.3190@sha256:fe7ae20ae8230a13bf1cc6998cc322fbbc7c58b1fb898bf73e8beda7c98f8843
             env:
-              TZ: Canada/Eastern
+              TZ: America/Toronto
               SONARR__APP__INSTANCENAME: Sonarr
               SONARR__APP__THEME: dark
               SONARR__AUTH__METHOD: External

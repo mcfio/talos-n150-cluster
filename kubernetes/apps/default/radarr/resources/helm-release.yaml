@@ -20,7 +20,7 @@ spec:
               repository: ghcr.io/home-operations/radarr
               tag: 7.1.1.11035@sha256:413f77b7d1620fab6cf6910f1872d86326d0f18bb6eef9c5c98cdbb497670a2c
             env:
-              TZ: Canada/Eastern
+              TZ: America/Toronto
               RADARR__APP__INSTANCENAME: Radarr
               RADARR__APP__THEME: dark
               RADARR__AUTH__METHOD: External
