@@ -1,0 +1,30 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Flux Reconcile
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  reconcile:
+    name: Flux Reconcile - Notify Receiver
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Notify Receiver
+        env:
+          AUDIENCE: https://flux-webhook.mcf.io
+          # Path is sha256 of the Receiver name and namespace
+          RECEIVER_URL: https://flux-webhook.mcf.io/hook/d9c6bac01b84166b25cc5beaa8bc0d10807c6ec7c12e73ee81880689f8ed8538
+        run: |
+          token="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" | jq -er .value)"
+          echo "::add-mask::${token}"
+          curl -fsS --retry 5 --retry-all-errors -X POST \
+            -H "Authorization: Bearer ${token}" "${RECEIVER_URL}"

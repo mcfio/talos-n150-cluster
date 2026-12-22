@@ -5,12 +5,17 @@ kind: Receiver
 metadata:
   name: github-receiver
 spec:
-  type: github
-  events:
-    - ping
-    - push
-  secretRef:
-    name: github-webhook-token
+  type: generic-oidc
+  oidcProviders:
+    - issuerURL: https://token.actions.githubusercontent.com
+      audience: https://flux-webhook.mcf.io
+      validations:
+        # Any GitHub repository can mint a valid token, so these claims are the authorization.
+        # The ID, unlike the name, survives renames and cannot be reused.
+        - expression: claims.repository_id == '398134438'
+          message: token is not from this repository
+        - expression: claims.ref == 'refs/heads/main'
+          message: token is not from the main branch
   resources:
     - apiVersion: source.toolkit.fluxcd.io/v1
       kind: GitRepository
