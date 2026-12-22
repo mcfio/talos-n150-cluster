@@ -91,17 +91,6 @@ spec:
         server: 10.46.100.100 # Use IP instead of nfs-server.default.svc.cluster.local
         path: /media
       incomplete:
-        type: custom
-        volumeSpec:
-          ephemeral:
-            volumeClaimTemplate:
-              spec:
-                accessModes:
-                  - ReadWriteOnce
-                resources:
-                  requests:
-                    storage: 1Mi # doesn't matter
-                storageClassName: openebs-hostpath
-                volumeMode: Filesystem
+        type: emptyDir
       tmp:
         type: emptyDir
