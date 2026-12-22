@@ -47,7 +47,7 @@ spec:
         enabled: true
     extraEnv:
       - name: TZ
-        value: Canada/Eastern
+        value: America/Toronto
     resources:
       requests:
         cpu: 50m

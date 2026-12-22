@@ -18,7 +18,7 @@ spec:
               repository: ghcr.io/seerr-team/seerr
               tag: v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
             env:
-              TZ: Canada/Eastern
+              TZ: America/Toronto
               LOG_LEVEL: info
             probes:
               liveness: &probes

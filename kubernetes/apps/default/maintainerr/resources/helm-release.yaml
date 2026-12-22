@@ -18,7 +18,7 @@ spec:
               repository: ghcr.io/maintainerr/maintainerr
               tag: 3.34.0
             env:
-              TZ: Canada/Eastern
+              TZ: America/Toronto
               UI_PORT: &port 6246
             probes:
               liveness:

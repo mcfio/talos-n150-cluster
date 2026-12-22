@@ -23,7 +23,7 @@ spec:
               - -c
               - ulimit -c 0; exec npm --prefix /server exec scrypted-serve
             env:
-              TZ: Canada/Eastern
+              TZ: America/Toronto
             probes:
               liveness:
                 enabled: true

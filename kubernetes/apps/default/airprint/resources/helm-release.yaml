@@ -20,7 +20,7 @@ spec:
               repository: chuckcharlie/cups-avahi-airprint
               tag: 2.2.1@sha256:522d2c6d203ca669cf72a28eb3bca4b8189051c0045e75bed3ebcbc6f417d57d
             env:
-              TZ: Canada/Eastern
+              TZ: America/Toronto
               AVAHI_HOSTNAME: airprint
             envFrom:
               - secretRef:
