@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kopiur-verification
+spec:
+  groups:
+    - name: kopiur-verification
+      rules:
+        - alert: KopiurVerificationStale
+          expr: time() - kopiur_snapshot_verified_timestamp_seconds > 2 * 86400
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.name }} has not verified in over 2 days"
+          labels:
+            severity: warning
+        - alert: KopiurNeverVerified
+          expr: >-
+            label_replace(kopiur_policy_last_backup_success_timestamp_seconds, "name", "$1", "policy", "(.*)")
+            unless on (namespace, name) kopiur_snapshot_verified_timestamp_seconds
+          for: 2d
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.name }} has never verified"
+          labels:
+            severity: warning
