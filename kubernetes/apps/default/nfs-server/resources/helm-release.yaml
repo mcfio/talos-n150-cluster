@@ -13,9 +13,10 @@ spec:
     configMaps:
       media-config:
         data:
+          # hybrid-hash keeps a file's ID across renames; NFS clients get stale handles otherwise
           media-config.ini: |
             never-forget-nodes=true
-            inodecalc=path-hash
+            inodecalc=hybrid-hash
             func.getattr=newest
             moveonenospc=true
             category.create=mfs
