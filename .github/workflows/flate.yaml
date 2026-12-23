@@ -45,7 +45,8 @@ jobs:
         if: steps.changed.outputs.any_changed == 'true'
         uses: home-operations/flate/action@618e44b5785f81a16f64217f0323f0934d638580 # v0.8.2
         with:
-          version: 0.4.10
+          # renovate: datasource=github-releases depName=home-operations/flate
+          version: 0.8.2
           cache: true
 
       - name: Render Flate Diff
