@@ -27,6 +27,17 @@
     },
   },
   customManagers: [
+    // Talos config schema URLs carry the version twice: the full tag and the docs minor.
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^talos/.+\\.yaml$/"],
+      matchStrings: [
+        "siderolabs/talos/refs/tags/(?<currentValue>v\\d+\\.\\d+\\.\\d+)/website/content/v\\d+\\.\\d+/",
+      ],
+      datasourceTemplate: "custom.talos-factory",
+      depNameTemplate: "siderolabs/talos",
+      autoReplaceStringTemplate: "siderolabs/talos/refs/tags/{{{newValue}}}/website/content/v{{{newMajor}}}.{{{newMinor}}}/",
+    },
     // Scrypted pins a `ghcr.io/koush/scrypted:<semver>-noble-lite` tag; track the upstream
     // GitHub release and rewrite only the semver portion, preserving the `-noble-lite` suffix.
     {
