@@ -137,8 +137,3 @@ apiVersion: v1alpha1
 kind: KubeNodeConfig
 labels:
   node-role.kubernetes.io/control-plane: ""
----
-apiVersion: v1alpha1
-kind: Layer2VIPConfig
-name: 192.168.45.70
-link: primary0
