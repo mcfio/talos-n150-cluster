@@ -10,18 +10,7 @@ spec:
     kind: OCIRepository
     name: spegel
   values:
-    service:
-      registry:
-        hostPort: 29999
     serviceMonitor:
       enabled: true
     spegel:
-      appendMirrors: true
-      containerdSock: /run/containerd/containerd.sock
       containerdRegistryConfigPath: /etc/cri/conf.d/hosts
-    tolerations:
-      - key: node-role.kubernetes.io/control-plane
-        operator: Exists
-        effect: NoSchedule
-      - key: node.cloudprovider.kubernetes.io/uninitialized
-        operator: Exists
