@@ -155,8 +155,8 @@ must pass the required checks. The load-bearing controls:
   `stop_reason: end_turn` routes to `needs-human`.
 - **Authentication:** Workload Identity Federation. The job exchanges its GitHub
   OIDC token for a short-lived access token, so no API key is stored. The federation
-  rule matches only this workflow on `main`, pinned by `repository_id` and
-  `repository_owner_id` so a reused repository or owner name cannot satisfy it.
+  rule matches the immutable subject for `main`, which carries the owner and
+  repository IDs, so a reused name cannot satisfy it.
 - **GitHub variables:** `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
   `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID` (none are secrets).
 - **GitHub secrets:** `BOT_APP_ID` / `BOT_APP_PRIVATE_KEY`.
