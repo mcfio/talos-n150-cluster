@@ -29,8 +29,8 @@ find reasons it should NOT be, from information the policy layer cannot see.
 Use the PR's `renovate/*` label to set the right frame BEFORE judging scope.
 These coupled changes are expected and are NOT grounds for `needs-human`:
 
-- **`renovate/container` (Helm OCI chart):** OCIRepository tag + HelmRelease
-  chart version + rendered Deployment/StatefulSet image tag all changing
+- **`renovate/container` (Helm OCI chart):** HelmRelease
+  `spec.chart.spec.ref.tag` + rendered Deployment/StatefulSet image tag changing
   together. This is one chart bump; the coupling is Flux's rendering, not
   unexpected scope.
 - **`renovate/container` (image digest/tag only):** single image field changes

@@ -6,9 +6,17 @@ metadata:
   name: cilium
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: cilium
+    spec:
+      url: oci://quay.io/cilium/charts/cilium
+      ref:
+        tag: 1.20.6
+      # verify:
+      #   provider: cosign
+      #   matchOIDCIdentity:
+      #   - issuer: "^https://token.actions.githubusercontent.com$"
+      #     subject: "^https://github.com/cilium/cilium/.*$"
   timeout: 15m
   values:
     autoDirectNodeRoutes: true

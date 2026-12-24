@@ -6,9 +6,12 @@ metadata:
   name: &appname external-dns-unifi
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: external-dns
+    spec:
+      url: oci://registry.k8s.io/external-dns/charts/external-dns
+      ref:
+        tag: 1.24.0
   values:
     fullnameOverride: *appname
     podAnnotations:

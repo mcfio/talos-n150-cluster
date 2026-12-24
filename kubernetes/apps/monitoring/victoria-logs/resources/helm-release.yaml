@@ -6,9 +6,12 @@ metadata:
   name: victoria-logs
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: victoria-logs
+    spec:
+      url: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-single
+      ref:
+        tag: 0.13.15
   values:
     fullnameOverride: victoria-logs
     retentionPeriod: 14d
