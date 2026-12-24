@@ -16,7 +16,7 @@ only acts on what Renovate did not.
 1. **Deterministic pre-gate (`policy.yaml`, enforced in the workflow).** Decides
    eligibility from labels + the rendered flate diff + flate conclusion. Anything
    excluded here NEVER reaches the model. This holds the real veto.
-2. **LLM classifier (`prompt.md`, run via LiteLLM).** Only judges PRs the
+2. **LLM classifier (`prompt.md`, run on the Claude API).** Only judges PRs the
    pre-gate already deemed eligible. It can veto (`needs-human`) but never
    promote — it cannot approve anything the pre-gate excluded.
 
@@ -63,8 +63,7 @@ The one accepted gap is **CRDs**: flate's `--skip-crds` default strips
 `CustomResourceDefinition` objects from the render — kustomize- and Helm-sourced alike
 since flate #182 — so a CRD change is invisible here. A recoverable gap (a bad CRD is a Git
 revert); closing it means `--skip-crds=false`, which floods every human-facing flate
-comment with OpenAPI schemas and risks truncating the curator's own `diff.md`. Not worth it
-for recoverable risk.
+comment with OpenAPI schemas. Not worth it for recoverable risk.
 
 ## Pipeline (in order)
 
@@ -80,9 +79,9 @@ calls and a duplicate merge/comment.
    human, stop.
 4. **Fingerprint** — `sha256(prompt + diff + pr.json)` stored as a hidden marker
    in the sticky comment. Unchanged fingerprint → skip the whole LLM pipeline.
-5. **Summarise** — LiteLLM call: distils the raw Renovate body (can be ~57k
+5. **Summarise** — Claude call: distils the raw Renovate body (can be ~57k
    chars) into `{package, from, to, flags[], summary}` per package.
-6. **Classify** — LiteLLM call: reads diff + changelog summary → `{verdict,
+6. **Classify** — Claude call: reads diff + changelog summary → `{verdict,
    rationale}`.
 7. **Apply** — `safe` → `gh pr merge --auto` + comment; else label + comment.
 8. **Upsert comment** — one sticky comment (`header: curator`), replaced on
@@ -150,17 +149,16 @@ must pass the required checks. The load-bearing controls:
 
 ## Infrastructure
 
-- **LiteLLM** in-cluster (`kubernetes/apps/default/litellm/`). `curator-model`
-  alias routes to the cheap tier (Copilot `claude-haiku-4.5`). Same alias for both
-  summarise and classify. Both calls are bounded: `temperature: 0`,
-  `response_format`-pinned JSON, and a `max_tokens` cap (summarise 2048, classify 512) — a truncated response fails schema validation and routes to `needs-human`.
-- **External access:** second HTTPRoute `litellm.mcf.io` on the `external`
-  gateway (internal route `litellm.milton.mcf.io` unchanged). Fronted by a
-  Cloudflare Access **service token** (Service Auth policy) — machine-only.
-- **GitHub secrets:** `LITELLM_API_KEY` (scoped, budget-capped virtual key),
-  `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`; var `LITELLM_BASE_URL`.
-  Reuses `BOT_APP_ID` / `BOT_APP_PRIVATE_KEY`. No `ANTHROPIC_API_KEY` anywhere
-  (Copilot-backed).
+- **Claude API**, called directly: `claude-haiku-5-5` for both summarise and
+  classify. Both calls are bounded: thinking disabled, `output_config.format`-pinned
+  JSON and a `max_tokens` cap (summarise 4096, classify 1024). Anything but
+  `stop_reason: end_turn` routes to `needs-human`.
+- **Authentication:** Workload Identity Federation. The job exchanges its GitHub
+  OIDC token for a short-lived access token, so no API key is stored. The federation
+  rule should match only this workflow on `main`.
+- **GitHub variables:** `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
+  `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID` (none are secrets).
+- **GitHub secrets:** `BOT_APP_ID` / `BOT_APP_PRIVATE_KEY`.
 
 ## Verified gotchas
 
@@ -178,10 +176,8 @@ must pass the required checks. The load-bearing controls:
   falls back to a direct merge on that error only.
 - **`workflow_run` triggers only fire from the DEFAULT-branch workflow
   definition.** A curator change must be on `main` before it affects any PR.
-- **The model returns markdown-fenced JSON despite `response_format`.** Strip
-  ` ```json … ``` ` in the jq validation before `fromjson`.
-- **Large raw bodies break classification** (context overflow / fenced output).
-  The summarise step exists to avoid feeding raw notes to the classifier.
+- **A diff can exceed the kernel's 128 KiB per-argument limit.** Pass it to `jq`
+  and `curl` in files, never as arguments.
 - **oxfmt vs yamllint on regex quoting:** yamllint `only-when-needed` wants
   bare regexes; oxfmt accepts bare. Keep `policy.yaml` regexes unquoted. A regex
   starting with a YAML-special char (`*&!{[@\``) would need quotes + a yamllint
@@ -189,17 +185,14 @@ must pass the required checks. The load-bearing controls:
 
 ## Local testing
 
-Secrets via 1Password; the pipeline is two curl calls. Build request bodies with
-`jq --rawfile` (NOT `--arg` — a 57k body or a diff starting with `---` breaks
-`--arg`) and pass to curl with `--data @file` (NOT inline `$var` — fish/bash
-word-splitting mangles it). Strip the response fence with a `.jq` file, not an
-inline expression (shell eats the `\\s`). See the workflow steps for the exact
-request shapes.
+The pipeline is two Messages API calls; see the workflow steps for the exact
+request shapes. Federation only works inside Actions, so call locally with your
+own Claude Console credential.
 
 ## Extraction to a TS action
 
 Considered and declined. The policy/prompt/tuning are cluster-specific, so a
 generic action would parameterise away its own encapsulation. Revisit only if the
 logic is needed in a second repo, or the pipeline grows to 3+ conditional LLM
-calls. The seam to replace first would be the repeated LiteLLM curl (extract to a
+calls. The seam to replace first would be the repeated `curl` call (extract to a
 composite action within this repo before reaching for TS).
