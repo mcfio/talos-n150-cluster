@@ -6,9 +6,12 @@ metadata:
   name: litellm
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: litellm
+    spec:
+      url: oci://ghcr.io/berriai/litellm-helm
+      ref:
+        tag: 1.110.4
   timeout: 10m
   values:
     image:

@@ -5,7 +5,6 @@ kind: Kustomization
 namespace: ingress-system
 components:
   - ../../components/alerts
-  - ../../components/app-template
 resources:
   - ./namespace.yaml
   - ./external-dns-cloudflare/flux-kustomization.yaml

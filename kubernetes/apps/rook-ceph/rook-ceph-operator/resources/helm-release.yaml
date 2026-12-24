@@ -6,9 +6,12 @@ metadata:
   name: rook-ceph-operator
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: rook-ceph
+    spec:
+      url: oci://ghcr.io/rook/rook-ceph
+      ref:
+        tag: 1.21.5
   values:
     csi:
       cephcsi:

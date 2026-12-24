@@ -6,9 +6,12 @@ metadata:
   name: silence-operator
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: silence-operator
+    spec:
+      url: oci://gsoci.azurecr.io/charts/giantswarm/silence-operator
+      ref:
+        tag: 0.23.0
   values:
     alertmanagerAddress: http://kube-prometheus-stack-alertmanager:9093
     networkPolicy:

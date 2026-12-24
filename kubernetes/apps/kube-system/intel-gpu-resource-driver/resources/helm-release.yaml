@@ -6,9 +6,12 @@ metadata:
   name: intel-gpu-resource-driver
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: intel-gpu-resource-driver
+    spec:
+      url: oci://ghcr.io/intel/intel-resource-drivers-for-kubernetes/intel-gpu-resource-driver-chart
+      ref:
+        tag: 0.12.0
   values:
     nodeFeatureRules:
       enabled: true

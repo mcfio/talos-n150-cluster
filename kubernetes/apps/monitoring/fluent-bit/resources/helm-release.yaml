@@ -6,9 +6,12 @@ metadata:
   name: fluent-bit
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: fluent-bit
+    spec:
+      url: oci://ghcr.io/fluent/helm-charts/fluent-bit
+      ref:
+        tag: 0.59.1
   values:
     config:
       service: |

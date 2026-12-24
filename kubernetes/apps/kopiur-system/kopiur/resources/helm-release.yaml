@@ -6,9 +6,12 @@ metadata:
   name: kopiur
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: kopiur
+    spec:
+      url: oci://ghcr.io/home-operations/charts/kopiur
+      ref:
+        tag: 0.11.6
   values:
     installScope: cluster # required to reconcile a cluster-scoped ClusterRepository
     monitoring:

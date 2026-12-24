@@ -6,9 +6,12 @@ metadata:
   name: snapshot-controller
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: snapshot-controller
+    spec:
+      url: oci://ghcr.io/piraeusdatastore/helm-charts/snapshot-controller
+      ref:
+        tag: 5.4.1
   values:
     controller:
       replicaCount: 2

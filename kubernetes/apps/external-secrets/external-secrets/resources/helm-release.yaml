@@ -6,9 +6,12 @@ metadata:
   name: external-secrets
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: external-secrets
+    spec:
+      url: oci://ghcr.io/external-secrets/charts/external-secrets
+      ref:
+        tag: 3.0.0
   values:
     leaderElect: true
     webhook:

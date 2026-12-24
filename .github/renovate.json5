@@ -27,6 +27,16 @@
     },
   },
   customManagers: [
+    // The app-template schema URL carries the chart version; same dep as the chart so both move together.
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^kubernetes/.+\\.yaml$/"],
+      matchStrings: [
+        "bjw-s-labs/helm-charts/refs/tags/app-template-(?<currentValue>\\d+\\.\\d+\\.\\d+)/",
+      ],
+      datasourceTemplate: "docker",
+      depNameTemplate: "ghcr.io/bjw-s-labs/helm/app-template",
+    },
     // Talos config schema URLs carry the version twice: the full tag and the docs minor.
     {
       customType: "regex",

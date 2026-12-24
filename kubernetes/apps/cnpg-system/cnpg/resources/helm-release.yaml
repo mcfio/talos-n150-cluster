@@ -6,7 +6,15 @@ metadata:
   name: cloudnative-pg
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: cloudnative-pg
+    spec:
+      url: oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg
+      ref:
+        tag: 0.30.0
+      verify:
+        provider: cosign
+        matchOIDCIdentity:
+          - issuer: ^https://token.actions.githubusercontent.com$
+            subject: ^https://github.com/cloudnative-pg/charts.*$
   values:

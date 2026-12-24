@@ -6,7 +6,15 @@ metadata:
   name: plugin-barman-cloud
 spec:
   interval: 12h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: plugin-barman-cloud
+    spec:
+      url: oci://ghcr.io/cloudnative-pg/charts/plugin-barman-cloud
+      ref:
+        tag: 0.9.0
+      verify:
+        provider: cosign
+        matchOIDCIdentity:
+          - issuer: ^https://token.actions.githubusercontent.com$
+            subject: ^https://github.com/cloudnative-pg/charts.*$
   values:
