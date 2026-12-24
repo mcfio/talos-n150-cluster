@@ -1,0 +1,8 @@
+---
+# Stands in for an ExternalSecret-generated Secret that flate cannot read offline, so a render fails only on real errors.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudflare-tunnel-id-secret
+  namespace: ingress-system
+stringData: {}

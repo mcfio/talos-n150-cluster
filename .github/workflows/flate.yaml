@@ -46,14 +46,17 @@ jobs:
         uses: home-operations/flate/action@618e44b5785f81a16f64217f0323f0934d638580 # v0.8.2
         with:
           # renovate: datasource=github-releases depName=home-operations/flate
-          version: 0.8.2
+          version: 0.8.3
           cache: true
 
       - name: Render Flate Diff
         id: diff
         if: steps.changed.outputs.any_changed == 'true'
+        # pipefail, so a failed render fails the job instead of reading as "No diff"
+        shell: bash
         env:
           FLATE_PATH: ${{ github.workspace }}/kubernetes/apps
+          FLATE_SUPPLY: ${{ github.workspace }}/.github/flate-supply.yaml
         run: |
           raw="$(mktemp)"
           flate diff "${{ matrix.resource }}" -o github | sed '/./,$!d' > "$raw"
