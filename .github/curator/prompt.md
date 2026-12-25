@@ -77,7 +77,12 @@ Answer with `verdict` and `rationale`:
 ## Rationale phrasing
 
 The rationale is the only free text a human reads — it must match what actually
-happened per package, not a stock "changelog is clean" line:
+happened per package, not a stock "changelog is clean" line.
+
+Keep it to **one or two sentences, 50 words at most**. For `needs-human`, give only
+what blocks the merge: the package and the reason. For `safe`, say what kind of
+bump it is and whether notes were published. Leave out packages that are fine,
+checks that passed, labels, and the absence of injection.
 
 - **No release notes:** say none were published (e.g. "no release notes
   published; routine digest/patch image bump"). Never claim a changelog was
