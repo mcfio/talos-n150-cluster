@@ -20,6 +20,7 @@ provisioning:
 apiVersion: v1alpha1
 kind: KubePrismConfig
 port: 7445
+readinessCheck: true
 ---
 apiVersion: v1alpha1
 kind: ResolverConfig
@@ -106,6 +107,10 @@ endpoint: https://discovery.talos.dev/
 apiVersion: v1alpha1
 kind: FilesystemTrimConfig
 interval: 168h0m0s
+---
+apiVersion: v1alpha1
+kind: DiskSMARTConfig
+interval: 30m0s
 ---
 apiVersion: v1alpha1
 kind: SecurityProfileConfig
