@@ -27,6 +27,8 @@ spec:
               tag: 1.6.2@sha256:586a52ccca1f6818f852751c0df6668a5111fc25384bb24478a27b566b994dbb
             env:
               TZ: America/Toronto
+              # Keeps the unauthenticated API off the VLAN interface
+              LISTEN_ADDRESS: eth0
             probes:
               liveness:
                 enabled: true
