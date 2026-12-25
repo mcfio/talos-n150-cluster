@@ -5,20 +5,24 @@ machine:
   ca:
     crt: secret://certs/os/crt
     key: secret://certs/os/key
-cluster:
-  etcd:
-    ca:
-      crt: secret://certs/etcd/crt
-      key: secret://certs/etcd/key
-    extraArgs:
-      listen-metrics-urls: http://0.0.0.0:2381
-      heartbeat-interval: "250"
-      election-timeout: "2500"
-      snapshot-count: "10000"
-      quota-backend-bytes: "2147483648"
-      max-concurrent-streams: "1000"
-    advertisedSubnets:
-      - 192.168.45.0/24
+---
+apiVersion: v1alpha1
+kind: EtcdCAConfig
+issuingCA:
+  cert: "pem://certs/etcd/crt" # yamllint disable-line rule:quoted-strings
+  key: "pem://certs/etcd/key" # yamllint disable-line rule:quoted-strings
+---
+apiVersion: v1alpha1
+kind: EtcdMemberConfig
+extraArgs:
+  listen-metrics-urls: http://0.0.0.0:2381
+  heartbeat-interval: "250"
+  election-timeout: "2500"
+  snapshot-count: "10000"
+  quota-backend-bytes: "2147483648"
+  max-concurrent-streams: "1000"
+advertisedSubnets:
+  - 192.168.45.0/24
 ---
 apiVersion: v1alpha1
 kind: KubeAPIServerCAConfig
