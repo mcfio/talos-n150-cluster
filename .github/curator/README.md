@@ -16,13 +16,13 @@ only acts on what Renovate did not.
 1. **Deterministic pre-gate (`policy.yaml`, enforced in the workflow).** Decides
    eligibility from labels + the rendered flate diff + flate conclusion. Anything
    excluded here NEVER reaches the model. This holds the real veto.
-2. **LLM classifier (`prompt.md`, run on the Claude API).** Only judges PRs the
+2. **LLM classifier (`prompt.md`, run by `claude-code-action`).** Only judges PRs the
    pre-gate already deemed eligible. It can veto (`needs-human`) but never
    promote — it cannot approve anything the pre-gate excluded.
 
-The LLM is a constrained function (schema-pinned `{verdict, rationale}`), not an
-agent. It has no tools and takes no actions. All actions (merge, label, comment)
-are taken by deterministic workflow code.
+The LLM is an agent whose only tool is `Read`, with a schema-pinned
+`{verdict, rationale}` answer. All actions (merge, label, comment) are taken by
+deterministic workflow code.
 
 ## Why the pre-gate is non-negotiable
 
@@ -69,7 +69,7 @@ comment with OpenAPI schemas. Not worth it for recoverable risk.
 
 Runs are serialised per PR via a `concurrency` group keyed on the PR number; a
 rapid re-push cancels the in-flight run rather than racing a second set of LLM
-calls and a duplicate merge/comment.
+run and a duplicate merge/comment.
 
 1. **Resolve identity** — PR number from the `workflow_run` event; scope from the
    PR **author** (`gh api .../pulls/N` → `.user.login`), NOT `workflow_run.actor`.
@@ -78,36 +78,32 @@ calls and a duplicate merge/comment.
 3. **Policy gate** — read `policy.yaml`, first match wins. Ineligible → leave for
    human, stop.
 4. **Fingerprint** — `sha256(prompt + diff + pr.json)` stored as a hidden marker
-   in the sticky comment. Unchanged fingerprint → skip the whole LLM pipeline.
-5. **Summarise** — Claude call: distils the raw Renovate body (can be ~57k
-   chars) into `{package, from, to, flags[], summary}` per package.
-6. **Classify** — Claude call: reads diff + changelog summary → `{verdict,
-   rationale}`.
+   in the sticky comment. Unchanged fingerprint → skip the model.
+5. **Classify** — one agent run reads `curator/review/` (PR facts, diff, release
+   notes) → `{verdict, rationale}`.
+6. **Check verdict** — rejected unless the run's log shows the closing line of
+   each review file was read.
 7. **Apply** — `safe` → `gh pr merge --auto` + comment; else label + comment.
 8. **Upsert comment** — one sticky comment (`header: curator`), replaced on
    re-runs, not appended.
 
-## Two-step LLM pipeline
+## Untrusted input
 
-The classifier receives the compact per-package **summary**, never the raw body.
-`flags` (`breaking_change`, `config_change`, `deprecation`, `cve_fix`) is the
-authoritative signal — the summariser already analysed the changelog. The
-classifier must TRUST empty flags and not re-analyse summary prose (doing so
-recreates over-conservatism). This division of labour is stated in `prompt.md`.
+Release notes are third-party text: any upstream maintainer whose package
+Renovate bumps can write them. They reach the model only as file contents, never
+as part of the prompt, and `prompt.md` makes embedded instructions
+`needs-human`. The real bound is structural: the LLM is a veto that can't
+promote past `policy.yaml`, and `hk`+`flate` still gate the merge.
 
-The raw body is untrusted third-party changelog text (any upstream maintainer
-whose package Renovate bumps can write it). The summarise step wraps it in
-`<pr_body>` tags and instructs the model to treat everything inside as data, never
-as instructions — a first-pass guard against changelog prompt injection. The real
-bound stays structural: the LLM is a veto that can't promote past `policy.yaml`,
-and `hk`+`flate` still gate the merge.
+A review file over 40 KB or 2000 lines may not fit in one read, so the policy
+gate leaves that PR for a human.
 
 ## Fail-closed (invariant)
 
 The merge path fires ONLY on an explicit, schema-validated `verdict == "safe"`.
-Every other outcome — network error, timeout, non-2xx, malformed body, summariser
-failure, output-token truncation, budget cap — routes to `needs-human`. Never branch
-on `!= "needs-human"`. No `|| true` on the curl or the parse. A broken pipeline leaves
+Every other outcome — network error, timeout, non-2xx, malformed body, model
+failure, turn limit, unread review file, budget cap — routes to `needs-human`. Never branch
+on `!= "needs-human"`. No `|| true` on the verdict check. A broken pipeline leaves
 the PR for a human; it never auto-merges. `needs-human` is a NORMAL outcome (not
 auto-merged, review at leisure), NOT a failure — there is no red status check for it.
 
@@ -149,16 +145,14 @@ must pass the required checks. The load-bearing controls:
 
 ## Infrastructure
 
-- **Claude API**, called directly: `claude-haiku-5-5` for both summarise and
-  classify. Both calls are bounded: thinking disabled, `output_config.format`-pinned
-  JSON and a `max_tokens` cap (summarise 4096, classify 1024). Anything but
-  `stop_reason: end_turn` routes to `needs-human`.
-- **Authentication:** Workload Identity Federation. The job exchanges its GitHub
-  OIDC token for a short-lived access token, so no API key is stored. The federation
-  rule matches the immutable subject for `main`, which carries the owner and
-  repository IDs, so a reused name cannot satisfy it.
-- **GitHub variables:** `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
-  `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID` (none are secrets).
+- **Model:** `claude-haiku-5-5` through `claude-code-action`, limited to the `Read`
+  tool, 8 turns and 5 minutes, with a `--json-schema`-pinned answer.
+- **Authentication:** Workload Identity Federation, done by the action, so no API
+  key is stored. The federation rule matches the immutable subject for `main`,
+  which carries the owner and repository IDs, so a reused name cannot satisfy it.
+  The rule must be bound to a single workspace.
+- **GitHub variables:** `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`
+  (neither is a secret).
 - **GitHub secrets:** `BOT_APP_ID` / `BOT_APP_PRIVATE_KEY`.
 
 ## Verified gotchas
@@ -177,8 +171,8 @@ must pass the required checks. The load-bearing controls:
   falls back to a direct merge on that error only.
 - **`workflow_run` triggers only fire from the DEFAULT-branch workflow
   definition.** A curator change must be on `main` before it affects any PR.
-- **A diff can exceed the kernel's 128 KiB per-argument limit.** Pass it to `jq`
-  and `curl` in files, never as arguments.
+- **A diff can exceed the kernel's 128 KiB per-argument limit.** Pass it in
+  files, never as arguments.
 - **oxfmt vs yamllint on regex quoting:** yamllint `only-when-needed` wants
   bare regexes; oxfmt accepts bare. Keep `policy.yaml` regexes unquoted. A regex
   starting with a YAML-special char (`*&!{[@\``) would need quotes + a yamllint
@@ -186,14 +180,13 @@ must pass the required checks. The load-bearing controls:
 
 ## Local testing
 
-The pipeline is two Messages API calls; see the workflow steps for the exact
-request shapes. Federation only works inside Actions, so call locally with your
-own Claude Console credential.
+The model step runs only in Actions, where federation works. To try a prompt
+change, put the three files in `curator/review/` and run `claude -p` with
+`prompt.md` and the workflow's flags.
 
 ## Extraction to a TS action
 
 Considered and declined. The policy/prompt/tuning are cluster-specific, so a
 generic action would parameterise away its own encapsulation. Revisit only if the
 logic is needed in a second repo, or the pipeline grows to 3+ conditional LLM
-calls. The seam to replace first would be the repeated `curl` call (extract to a
-composite action within this repo before reaching for TS).
+calls.
