@@ -46,7 +46,11 @@ def node-patch [node: string]: nothing -> path {
 
 # The machine type a node's patch declares, which is also the name of its overlay file.
 export def machine-type [node: string]: nothing -> string {
-  open --raw (node-patch $node) | machine-doc | get --optional machine.type | default "worker"
+  let type = (open --raw (node-patch $node) | machine-doc | get --optional machine.type)
+  if $type not-in ["controlplane" "worker"] {
+    error make { msg: $"($node) must declare machine.type as controlplane or worker" }
+  }
+  $type
 }
 
 # Schematic ID from the Talos image factory. `http post` parses the JSON response by content type.
@@ -89,6 +93,8 @@ def resolve-secrets [bundle: record]: string -> string {
   $layer
   | parse --regex '(?<scheme>secret|pem)://(?<path>[\w/]+)'
   | uniq
+  # Longest path first, so a reference never rewrites part of a longer one it prefixes.
+  | sort-by {|ref| $ref.path | str length } --reverse
   | reduce --fold $layer {|ref, acc|
     let raw = (
       $ref.path
@@ -147,11 +153,19 @@ export def config-version []: nothing -> string {
   | get version.0
 }
 
-# Live cluster membership, or an empty list when the cluster is unreachable. Only the call is
-# guarded, so a change in talosctl's output shape surfaces instead of reading as "offline". Every
-# configured endpoint answers with the full member list, hence the uniq-by.
+# Live cluster membership, or an empty list when the cluster is unreachable. Nodes are queried one
+# at a time because a single unreachable target fails the whole `talosctl` call; any one answer
+# carries the full member list. Only the call is guarded, so a change in talosctl's output shape
+# surfaces instead of reading as "offline".
 def members []: nothing -> list<any> {
-  let out = (try { ^talosctl get members --output yaml } catch { null })
+  let out = (
+    node-names
+    | par-each {|n|
+      let r = (^talosctl get members --nodes $n --output yaml | complete)
+      if $r.exit_code == 0 { $r.stdout }
+    }
+    | get --optional 0
+  )
   if $out == null { return [] }
   $out
   | yaml-docs
@@ -163,11 +177,16 @@ def members []: nothing -> list<any> {
   | uniq-by node
 }
 
-# Live machine stage and readiness, or an empty list when the cluster is unreachable.
+# Live machine stage and readiness for each node that answers.
 def machine-status [names: list<string>]: nothing -> list<any> {
-  let out = (try { ^talosctl get machinestatus --nodes ($names | str join ",") --output yaml } catch { null })
-  if $out == null { return [] }
-  $out | yaml-docs | each {|s| { node: $s.node, stage: $s.spec.stage, ready: $s.spec.status.ready } }
+  $names
+  | par-each {|n|
+    let r = (^talosctl get machinestatus --nodes $n --output yaml | complete)
+    if $r.exit_code == 0 {
+      $r.stdout | yaml-docs | each {|s| { node: $n, stage: $s.spec.stage, ready: $s.spec.status.ready } }
+    }
+  }
+  | flatten
 }
 
 # Inventory of declared nodes joined with live cluster state. Degrades to the repo's view alone
@@ -227,7 +246,11 @@ def dry-run-body [node: string, config: string, args: list<string>]: nothing -> 
   if $r.exit_code != 0 {
     error make { msg: $"talosctl apply-config failed: ($r.stderr | first-line)" }
   }
-  [$r.stdout $r.stderr] | str join "\n" | split row "Config diff:" | get --optional 1 | default "" | str trim
+  let body = ([$r.stdout $r.stderr] | str join "\n" | split row "Config diff:" | get --optional 1)
+  if $body == null {
+    error make { msg: "talosctl dry run printed no config diff" }
+  }
+  $body | str trim
 }
 
 # Count of changed lines in a unified-diff body. `--- a` / `+++ b` are the diff's own headers; a
@@ -271,16 +294,25 @@ def diff-node [node: string, config: string, args: list<string>]: nothing -> boo
 
 # Diff each node's rendered config against what it is running — `apply` without the apply. With no
 # argument every declared node is checked. A node that cannot be reached or rendered reports its
-# error and does not stop the rest.
+# error without stopping the rest, and fails the command at the end.
 export def diff [...nodes: string]: nothing -> nothing {
   let targets = (if ($nodes | is-empty) { node-names } else { $nodes })
   let shared = (resolved-layers ($targets | each {|n| machine-type $n } | uniq))
-  for n in $targets {
-    try {
-      diff-node $n (render $n $shared) []
-    } catch {|e|
-      print $"(ansi red)✗(ansi reset) ($n): ($e.msg | first-line)"
+  let failed = (
+    $targets
+    | each {|n|
+      try {
+        diff-node $n (render $n $shared) []
+        null
+      } catch {|e|
+        print $"(ansi red)✗(ansi reset) ($n): ($e.msg | first-line)"
+        $n
+      }
     }
+    | compact
+  )
+  if ($failed | is-not-empty) {
+    error make { msg: $"diff failed for ($failed | str join ', ')" }
   }
 }
 
@@ -324,160 +356,51 @@ export def apply [...nodes: string, --mode: string@apply-modes = "no-reboot"]: n
   let args = ["--mode" $mode]
   let shared = (resolved-layers ($targets | each {|n| machine-type $n } | uniq))
 
-  let pending = (
+  let results = (
     $targets
     | each {|n|
       try {
         let config = (render $n $shared)
-        if (diff-node $n $config $args) { { node: $n, config: $config } } else { null }
+        if (diff-node $n $config $args) { { node: $n, config: $config, failed: false } } else { null }
       } catch {|e|
         print $"(ansi red)✗(ansi reset) ($n): ($e.msg | first-line)"
-        null
+        { node: $n, config: "", failed: true }
       }
     }
     | compact
   )
-  if ($pending | is-empty) { return }
+  let pending = ($results | where not failed)
+  let failed = ($results | where failed | get node)
 
-  let what = $"($pending | length) node\(s) in ($mode) mode"
-  if (confirm $"Apply above config to ($what)?") {
-    for p in $pending {
-      $p.config | ^talosctl apply-config --nodes $p.node --file /dev/stdin ...$args
-    }
-  }
-}
-
-# Actions `lifecycle` accepts, for shell completion.
-def lifecycle-actions []: nothing -> list<string> {
-  ["upgrade" "reboot" "reset" "shutdown"]
-}
-
-# Workers before control planes, so storage is back before the control plane is touched.
-def reboot-order [nodes: list<string>]: nothing -> list<string> {
-  let typed = ($nodes | each {|n| { node: $n, type: (machine-type $n) } })
-  [
-    ...($typed | where type != "controlplane" | get node | sort)
-    ...($typed | where type == "controlplane" | get node | sort)
-  ]
-}
-
-# Rook toolbox health as a bare status. "absent" when there is nothing to gate on, which skips the
-# gate; "unreachable" when the API fails, which the caller retries.
-def ceph-status []: nothing -> string {
-  # kubectl is ambient rather than a mise tool, and nu hard-errors on a missing binary even with
-  # `complete`, which would abort a roll mid-flight.
-  if (which kubectl | is-empty) { return "absent" }
-  let probe = (^kubectl --namespace rook-ceph get deploy rook-ceph-tools --ignore-not-found --output name | complete)
-  if $probe.exit_code != 0 { return "unreachable" }
-  if ($probe.stdout | str trim | is-empty) { return "absent" }
-  let r = (^kubectl --namespace rook-ceph exec deploy/rook-ceph-tools -- ceph health --format json | complete)
-  if $r.exit_code != 0 { return "unreachable" }
-  try { $r.stdout | from json | get --optional status | default "unknown" } catch { "unknown" }
-}
-
-# Poll Ceph to HEALTH_OK or the budget. HEALTH_WARN is rejected: the OSDs are still peering. The
-# budget is a fixed iteration count, not --wait-timeout, so no Go duration has to be parsed into a
-# nu one. `ceph health` is read live, so it cannot predate the reboot.
-const CEPH_TRIES = 40
-const CEPH_INTERVAL = 15sec
-
-def wait-ceph []: nothing -> bool {
-  for _ in 1..$CEPH_TRIES {
-    let status = (ceph-status)
-    if $status == "absent" {
-      print $"(ansi dark_gray)  no ceph gate available; skipping(ansi reset)"
-      return true
-    }
-    if $status == "HEALTH_OK" { return true }
-    print $"(ansi dark_gray)  ceph ($status); waiting(ansi reset)"
-    sleep $CEPH_INTERVAL
-  }
-  false
-}
-
-# Gate between nodes. `talosctl health` covers etcd quorum and the control plane but not storage,
-# so Ceph is checked too.
-def wait-healthy [timeout: string]: nothing -> bool {
-  let r = (^talosctl health --wait-timeout $timeout | complete)
-  if $r.exit_code != 0 {
-    print $"(ansi red)  talosctl health failed: ($r.stderr | first-line)(ansi reset)"
-    return false
-  }
-  wait-ceph
-}
-
-# Reboot one node at a time, gating on health between. `talosctl reboot` already drains the node
-# and waits for the boot; this adds the ordering and the gates.
-def rolling-reboot [nodes: list<string>, timeout: string]: nothing -> nothing {
-  # Reject a bad --wait-timeout now, not after the first node is down.
-  if not ($timeout =~ '^(\d+(ns|us|ms|s|m|h))+$') {
-    error make { msg: $"not a duration: ($timeout)", help: "use a Go duration such as 10m, 90s or 1h" }
-  }
-  let order = (reboot-order $nodes)
-  print $"Rolling reboot in order: ($order | str join ', ')"
-  if not (confirm $"Reboot ($order | length) node\(s) one at a time?") { return }
-
-  for node in $order {
-    print $"(ansi cyan)→(ansi reset) rebooting ($node)"
-    ^talosctl reboot --nodes $node --mode powercycle
-    if $node == ($order | last) { break }
-    print $"(ansi cyan)→(ansi reset) waiting for the cluster to settle"
-    if not (wait-healthy $timeout) {
-      if not (confirm $"Cluster did not report healthy within ($timeout). Continue anyway?") {
-        error make { msg: $"rolling reboot stopped after ($node)" }
+  if ($pending | is-not-empty) {
+    let what = $"($pending | length) node\(s) in ($mode) mode"
+    if (confirm $"Apply above config to ($what)?") {
+      for p in $pending {
+        $p.config | ^talosctl apply-config --nodes $p.node --file /dev/stdin ...$args
       }
     }
   }
-}
-
-# Upgrade, reboot, reset or shut down nodes. `reboot` with no node rolls every declared node; the
-# destructive actions always need one named.
-export def lifecycle [
-  action: string@lifecycle-actions
-  ...nodes: string
-  --wait-timeout: string = "10m"
-]: nothing -> nothing {
-  if $action not-in (lifecycle-actions) {
-    error make {
-      msg: $"unknown action: ($action)"
-      label: { text: $"one of: (lifecycle-actions | str join ', ')", span: (metadata $action).span }
-    }
-  }
-  if $action == "reboot" and ($nodes | is-empty) {
-    return (rolling-reboot (node-names) $wait_timeout)
-  }
-  if $action == "reboot" and ($nodes | length) > 1 {
-    return (rolling-reboot $nodes $wait_timeout)
-  }
-  if ($nodes | length) != 1 {
-    error make {
-      msg: $"($action) needs exactly one node"
-      help: "only reboot rolls across nodes; name the node to upgrade, reset or shut down"
-    }
-  }
-
-  let node = ($nodes | first)
-  match $action {
-    "upgrade" => {
-      let image = (machine-image $node)
-      if (confirm $"Upgrade node ($node) with image ($image)?") {
-        ^talosctl upgrade --nodes $node --image $image --reboot-mode powercycle --timeout=10m
-      }
-    }
-    "reboot" => {
-      if (confirm $"Reboot node ($node)?") { ^talosctl reboot --nodes $node --mode powercycle }
-    }
-    "reset" => {
-      if (confirm $"Reset node ($node)?") { ^talosctl reset --nodes $node --graceful=false }
-    }
-    "shutdown" => {
-      if (confirm $"Shutdown node ($node)?") { ^talosctl shutdown --nodes $node --force }
-    }
+  if ($failed | is-not-empty) {
+    error make { msg: $"not applied, failed to render or diff: ($failed | str join ', ')" }
   }
 }
 
-# Download a Talos ISO built from the current schematic. curl rather than `http get` for the retry,
-# resume and remove-on-error handling a multi-hundred-megabyte download wants.
+# Upgrade a node to the installer image its rendered config pins.
+export def upgrade [node: string]: nothing -> nothing {
+  let image = (machine-image $node)
+  let controlplane = (node-names | where {|n| (machine-type $n) == "controlplane" } | first)
+  try {
+    ^talosctl health --nodes $controlplane --wait-timeout 2m
+  } catch {
+    if not (confirm "Cluster is not healthy. Continue to the upgrade anyway?") { return }
+  }
+  if (confirm $"Upgrade node ($node) with image ($image)?") {
+    ^talosctl upgrade --nodes $node --image $image --reboot-mode powercycle --timeout=10m
+  }
+}
+
+# Download a Talos ISO built from the current schematic. curl rather than `http get` for the retry and
+# remove-on-error handling a multi-hundred-megabyte download wants.
 export def download-image [version: string]: nothing -> nothing {
   let id = (schematic-id)
   let output = $"($HERE)/talos-($version)-($id | str substring 0..<8)-metal-amd64.iso"
@@ -487,6 +410,7 @@ export def download-image [version: string]: nothing -> nothing {
 
 # Upgrade the cluster's Kubernetes components via the first configured endpoint.
 export def upgrade-k8s [version: string]: nothing -> nothing {
+  if not (confirm $"Upgrade Kubernetes to ($version)?") { return }
   let endpoint = (^talosctl config info --output yaml | from yaml | get endpoints.0)
   ^talosctl upgrade-k8s --nodes $endpoint --to $version
 }

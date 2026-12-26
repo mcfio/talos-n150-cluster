@@ -101,19 +101,51 @@ arg "<version>"
 '''
 run = 'use {{ config_root }}/talos.nu; talos download-image $env.usage_version'
 
-[tasks.lifecycle]
-description = "Perform lifecycle actions on a node (reboot with no node rolls the cluster)"
+[tasks.upgrade]
+description = "Upgrade a node to the installer image its config pins"
 quiet = true
 shell = "nu --no-config-file -c"
 usage = '''
-arg "<action>" {
-  choices "upgrade" "reboot" "reset" "shutdown"
-}
-arg "[node]" var=#true
+arg "<node>"
 complete "node" run="mise run //talos:node-names"
-flag "--wait-timeout <duration>" help="how long to wait for health between rolling reboots"
 '''
+run = 'use {{ config_root }}/talos.nu; talos upgrade $env.usage_node'
+
+[tasks.reboot]
+description = "Drain and power-cycle a node"
+quiet = true
+usage = '''
+arg "<node>"
+complete "node" run="mise run //talos:node-names"
+'''
+confirm = { message = "Reboot {{usage.node}}?", default = "no" }
 run = '''
-use {{ config_root }}/talos.nu
-talos lifecycle $env.usage_action ...($env.usage_node? | default "" | split row " " | where {|n| $n != "" }) --wait-timeout ($env.usage_wait_timeout? | default "10m")
+test -f "{{ config_root }}/nodes/$usage_node.yaml" || { echo "no such node: $usage_node" >&2; exit 1; }
+talosctl reboot --nodes "$usage_node" --mode powercycle --drain
+'''
+
+[tasks.reset]
+description = "Drain, wipe and shut down a node"
+quiet = true
+usage = '''
+arg "<node>"
+complete "node" run="mise run //talos:node-names"
+'''
+confirm = { message = "Reset {{usage.node}}? This wipes it and shuts it down.", default = "no" }
+run = '''
+test -f "{{ config_root }}/nodes/$usage_node.yaml" || { echo "no such node: $usage_node" >&2; exit 1; }
+talosctl reset --nodes "$usage_node"
+'''
+
+[tasks.shutdown]
+description = "Drain and shut down a node"
+quiet = true
+usage = '''
+arg "<node>"
+complete "node" run="mise run //talos:node-names"
+'''
+confirm = { message = "Shut down {{usage.node}}?", default = "no" }
+run = '''
+test -f "{{ config_root }}/nodes/$usage_node.yaml" || { echo "no such node: $usage_node" >&2; exit 1; }
+talosctl shutdown --nodes "$usage_node"
 '''
