@@ -62,9 +62,7 @@
       depNameTemplate: "koush/scrypted",
       autoReplaceStringTemplate: "tag: v{{{newValue}}}-noble-lite",
     },
-    // hk.pkl pins the hk release in its `amends`/`import` package URLs
-    // (github.com/jdx/hk/releases/download/v<ver>/hk@<ver>#/...). Track every
-    // version token so bumps stay in lockstep with `HK_VERSION`.
+    // Keeps the hk.pkl package URLs in step with the mise `hk` pin.
     {
       customType: "regex",
       managerFilePatterns: ["/(^|/)hk\\.pkl$/"],
@@ -138,10 +136,9 @@
     },
     // Groups
     {
-      // `HK_VERSION` and the hk.pkl package URLs must move together, or the pkl won't parse
-      // against mismatched Builtins.
+      // One PR for both: hk.pkl won't parse against mismatched Builtins.
       groupName: "hk",
-      matchPackageNames: ["jdx/hk"],
+      matchPackageNames: ["jdx/hk", "hk", "hk/hk"],
       minimumReleaseAge: "2 days",
       group: {
         commitMessageTopic: "{{{groupName}}}",

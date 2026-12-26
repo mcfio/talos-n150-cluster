@@ -40,7 +40,15 @@ description = "Validate every node's rendered machine config offline"
 alias = "tv"
 quiet = true
 shell = "nu --no-config-file -c"
-run = 'use {{ config_root }}/talos.nu; talos validate'
+usage = '''
+flag "--throwaway-secrets" help="render with freshly generated secrets instead of the 1Password bundle"
+'''
+run = '''
+use {{ config_root }}/talos.nu
+let results = (talos validate --throwaway-secrets=($env.usage_throwaway_secrets? == "true"))
+print $results
+if ($results | any {|r| $r.detail != "" }) { exit 1 }
+'''
 
 [tasks.diff]
 description = "Diff rendered configs against what the nodes are running (all nodes by default)"
