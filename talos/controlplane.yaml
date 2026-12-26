@@ -9,8 +9,8 @@ machine:
 apiVersion: v1alpha1
 kind: EtcdCAConfig
 issuingCA:
-  cert: "pem://certs/etcd/crt" # yamllint disable-line rule:quoted-strings
-  key: "pem://certs/etcd/key" # yamllint disable-line rule:quoted-strings
+  cert: "pem://certs/etcd/crt" # ryl disable-line rule:quoted-strings
+  key: "pem://certs/etcd/key" # ryl disable-line rule:quoted-strings
 ---
 apiVersion: v1alpha1
 kind: EtcdMemberConfig
@@ -27,19 +27,19 @@ advertisedSubnets:
 apiVersion: v1alpha1
 kind: KubeAPIServerCAConfig
 issuingCA:
-  cert: "pem://certs/k8s/crt" # yamllint disable-line rule:quoted-strings
-  key: "pem://certs/k8s/key" # yamllint disable-line rule:quoted-strings
+  cert: "pem://certs/k8s/crt" # ryl disable-line rule:quoted-strings
+  key: "pem://certs/k8s/key" # ryl disable-line rule:quoted-strings
 ---
 apiVersion: v1alpha1
 kind: KubeAggregatorCAConfig
 issuingCA:
-  cert: "pem://certs/k8saggregator/crt" # yamllint disable-line rule:quoted-strings
-  key: "pem://certs/k8saggregator/key" # yamllint disable-line rule:quoted-strings
+  cert: "pem://certs/k8saggregator/crt" # ryl disable-line rule:quoted-strings
+  key: "pem://certs/k8saggregator/key" # ryl disable-line rule:quoted-strings
 ---
 apiVersion: v1alpha1
 kind: KubeServiceAccountConfig
 issuer:
-  privateKey: "pem://certs/k8sserviceaccount/key" # yamllint disable-line rule:quoted-strings
+  privateKey: "pem://certs/k8sserviceaccount/key" # ryl disable-line rule:quoted-strings
   issuerURL: https://k8s.internal:6443
 ---
 apiVersion: v1alpha1
