@@ -64,7 +64,7 @@
     },
     // hk.pkl pins the hk release in its `amends`/`import` package URLs
     // (github.com/jdx/hk/releases/download/v<ver>/hk@<ver>#/...). Track every
-    // version token so bumps stay in lockstep with the mise `hk` tool pin.
+    // version token so bumps stay in lockstep with `HK_VERSION`.
     {
       customType: "regex",
       managerFilePatterns: ["/(^|/)hk\\.pkl$/"],
@@ -138,12 +138,10 @@
     },
     // Groups
     {
-      // hk binary (mise tool) + hk.pkl schema URL must move together, or the
-      // pkl won't parse against a mismatched Builtins. One PR for both. Match
-      // every form the depName may take: custom manager emits `jdx/hk`; the
-      // mise tool may normalize to `hk`, `hk/hk`, or `jdx/hk`.
+      // `HK_VERSION` and the hk.pkl package URLs must move together, or the pkl won't parse
+      // against mismatched Builtins.
       groupName: "hk",
-      matchPackageNames: ["jdx/hk", "hk", "hk/hk"],
+      matchPackageNames: ["jdx/hk"],
       minimumReleaseAge: "2 days",
       group: {
         commitMessageTopic: "{{{groupName}}}",
