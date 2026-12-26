@@ -8,4 +8,4 @@ machine:
 apiVersion: v1alpha1
 kind: KubeAPIServerCAConfig
 acceptedCAs:
-  - "pem://certs/k8s/crt" # yamllint disable-line rule:quoted-strings
+  - "pem://certs/k8s/crt" # ryl disable-line rule:quoted-strings

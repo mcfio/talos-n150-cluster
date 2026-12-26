@@ -9,7 +9,7 @@ local mise_globs = List(
 
 local linters = new Mapping<String, Step> {
   ["oxfmt"] = Builtins.oxfmt
-  ["yamllint"] = Builtins.yamllint
+  ["ryl"] = Builtins.ryl
   ["pinact"] = Builtins.pinact
   ["zizmor"] = Builtins.zizmor
   ["mise"] = (Builtins.mise) {

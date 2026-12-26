@@ -173,9 +173,9 @@ must pass the required checks. The load-bearing controls:
   definition.** A curator change must be on `main` before it affects any PR.
 - **A diff can exceed the kernel's 128 KiB per-argument limit.** Pass it in
   files, never as arguments.
-- **oxfmt vs yamllint on regex quoting:** yamllint `only-when-needed` wants
+- **oxfmt vs ryl on regex quoting:** ryl `only-when-needed` wants
   bare regexes; oxfmt accepts bare. Keep `policy.yaml` regexes unquoted. A regex
-  starting with a YAML-special char (`*&!{[@\``) would need quotes + a yamllint
+  starting with a YAML-special char (`*&!{[@\``) would need quotes + a ryl
   ignore.
 
 ## Local testing

@@ -1,0 +1,58 @@
+exclude = [".cache/", ".git/"]
+
+[lint.rules]
+anchors = "enable"
+colons = "enable"
+comments-indentation = "disable"
+document-end = "disable"
+empty-lines = "enable"
+empty-values = "disable"
+float-values = "disable"
+hyphens = "enable"
+key-duplicates = "enable"
+key-ordering = "disable"
+line-length = "disable"
+new-line-at-end-of-file = "enable"
+new-lines = "enable"
+octal-values = "disable"
+trailing-spaces = "enable"
+
+[lint.rules.braces]
+max-spaces-inside = 1
+min-spaces-inside = 0
+
+[lint.rules.brackets]
+max-spaces-inside = 1
+min-spaces-inside = 0
+
+[lint.rules.commas]
+max-spaces-after = -1
+max-spaces-before = 0
+min-spaces-after = 1
+
+[lint.rules.comments]
+level = "warning"
+min-spaces-from-content = 1
+require-starting-space = true
+
+[lint.rules.document-start]
+ignore = """
+*components*
+"""
+level = "warning"
+
+[lint.rules.indentation]
+check-multi-line-strings = false
+indent-sequences = "consistent"
+spaces = "consistent"
+
+[lint.rules.quoted-strings]
+ignore = """
+*crds*
+"""
+quote-type = "any"
+required = "only-when-needed"
+
+[lint.rules.truthy]
+allowed-values = ["true", "false", "on", "off"]
+level = "warning"
