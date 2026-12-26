@@ -17,6 +17,7 @@ local linters = new Mapping<String, Step> {
   ["oxfmt"] = (Builtins.oxfmt) { prefix = ci_prefix; env = ci_env }
   ["yamllint"] = (Builtins.yamllint) { prefix = ci_prefix; env = ci_env }
   ["pinact"] = (Builtins.pinact) { prefix = ci_prefix; env = ci_env }
+  ["zizmor"] = (Builtins.zizmor) { prefix = ci_prefix; env = ci_env }
   ["mise"] = (Builtins.mise) {
     glob = mise_globs
   }
