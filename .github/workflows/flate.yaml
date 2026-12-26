@@ -99,11 +99,14 @@ jobs:
       # (e.g. a dangling dependsOn renders non-zero — a hard no-merge, NOT no-change).
       - name: Stage curator payload
         if: steps.changed.outputs.any_changed == 'true'
+        env:
+          CHANGED: ${{ steps.changed.outputs.any_changed }}
+          SKIP: ${{ steps.diff.outputs.skip }}
         run: |
           mkdir -p curator
           echo "${{ github.event.pull_request.number }}" > curator/pr-number
-          echo "${{ steps.changed.outputs.any_changed }}" > curator/changed
-          echo "${{ steps.diff.outputs.skip }}" > curator/skip.${{ matrix.resource }}
+          echo "$CHANGED" > curator/changed
+          echo "$SKIP" > curator/skip.${{ matrix.resource }}
 
       - name: Upload curator payload
         if: steps.changed.outputs.any_changed == 'true'

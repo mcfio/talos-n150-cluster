@@ -4,7 +4,8 @@ name: PR Curator
 # Classifies Renovate PRs and enables auto-merge on a "safe" verdict; leaves the rest
 # for a human. Design: .github/curator/README.md
 on:
-  workflow_run:
+  # Fork PRs are gated out below and PR code is never checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [flate]
     types: [completed]
 
