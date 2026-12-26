@@ -23,17 +23,5 @@
     "Markdown": {
       "formatter": {"language_server": {"name": "oxfmt"}}
     }
-  },
-  "lsp": {
-    "yaml-language-server": {
-      "binary": {
-        "ignore_system_version": true,
-        "path": "mise",
-        "arguments": ["exec", "--", "yayamlls"]
-      },
-      "initialization_options": {
-        "catalog": true
-      }
-    }
   }
 }
