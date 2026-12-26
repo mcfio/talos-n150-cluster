@@ -105,8 +105,8 @@ def resolve-secrets [bundle: record]: string -> string {
 
 # Layers shared by every node, resolved once. `schematic_id` is substituted first so a stray `{{ }}`
 # cannot reach a resolved value. An overlay resolves only for machine types the run contains.
-def resolved-layers [types: list<string>]: nothing -> record<base: string, controlplane: string, worker: string> {
-  let bundle = (secrets | from yaml)
+def resolved-layers [types: list<string>, bundle_yaml?: string]: nothing -> record<base: string, controlplane: string, worker: string> {
+  let bundle = (if $bundle_yaml == null { secrets } else { $bundle_yaml } | from yaml)
   {
     base: (
       open --raw $"($HERE)/cluster.yaml"
@@ -199,11 +199,11 @@ export def nodes []: nothing -> table<node: string, type: string, pinned: string
   }
 }
 
-# Validate every node's rendered config offline. `--config /dev/stdin` keeps resolved secrets out
-# of any file on disk. A node that fails to render is reported, not fatal.
-export def validate []: nothing -> table<node: string, result: string, detail: string> {
+# `--config /dev/stdin` keeps secrets off disk; `--throwaway-secrets` lets CI run without the cluster PKI.
+export def validate [--throwaway-secrets]: nothing -> table<node: string, result: string, detail: string> {
   let names = (node-names)
-  let shared = (resolved-layers ($names | each {|n| machine-type $n } | uniq))
+  let bundle = (if $throwaway_secrets { ^talosctl gen secrets --force --output-file /dev/stdout | complete | check "talosctl gen secrets" } else { null })
+  let shared = (resolved-layers ($names | each {|n| machine-type $n } | uniq) $bundle)
   $names | each {|n|
     let rendered = (try { { ok: true, config: (render $n $shared) } } catch {|e| { ok: false, config: $e.msg } })
     if not $rendered.ok {

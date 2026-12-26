@@ -20,4 +20,10 @@ TALOSCONFIG = "{{ config_root }}/talosconfig"
 KUBECONFIG = "{{ config_root }}/kubeconfig"
 
 [tools]
+"github:home-operations/flate" = "0.8.3"
 "github:home-operations/yayamlls" = "latest"
+hk = "2.18.0"
+oxfmt = "0.84.0"
+pinact = "5.0.2"
+yamllint = "1.38.0"
+zizmor = "1.33.1"

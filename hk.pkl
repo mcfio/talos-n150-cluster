@@ -7,17 +7,22 @@ local mise_globs = List(
   "**/.mise.*.toml"
 )
 
-// CI pins versions in .github/workflows/hk.yaml; elsewhere the newest installed one is used.
-local function mise_exec(tool: String) =
-  List("mise", "x", "\(tool)@" + (read?("env:\(tool.toUpperCase())_VERSION") ?? "latest"), "--")
-
 local linters = new Mapping<String, Step> {
-  ["oxfmt"] = (Builtins.oxfmt) { prefix = mise_exec("oxfmt") }
-  ["yamllint"] = (Builtins.yamllint) { prefix = mise_exec("yamllint") }
-  ["pinact"] = (Builtins.pinact) { prefix = mise_exec("pinact") }
-  ["zizmor"] = (Builtins.zizmor) { prefix = mise_exec("zizmor") }
+  ["oxfmt"] = Builtins.oxfmt
+  ["yamllint"] = Builtins.yamllint
+  ["pinact"] = Builtins.pinact
+  ["zizmor"] = Builtins.zizmor
   ["mise"] = (Builtins.mise) {
     glob = mise_globs
+  }
+  ["flate"] {
+    glob = List("kubernetes/**", ".github/flate-supply.yaml")
+    env { ["FLATE_SUPPLY"] = ".github/flate-supply.yaml" }
+    check = "flate test"
+  }
+  ["talos"] {
+    glob = List("talos/**")
+    check = "mise run //talos:validate --throwaway-secrets"
   }
 }
 
