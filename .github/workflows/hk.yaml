@@ -17,7 +17,7 @@ env:
   # renovate: datasource=github-releases depName=jdx/hk
   HK_VERSION: 2.18.0
   # renovate: datasource=npm depName=oxfmt
-  OXFMT_VERSION: 0.75.0
+  OXFMT_VERSION: 0.84.0
   # renovate: datasource=github-releases depName=suzuki-shunsuke/pinact
   PINACT_VERSION: 5.0.2
   # renovate: datasource=pypi depName=yamllint
