@@ -7,16 +7,15 @@ local mise_globs = List(
   "**/.mise.*.toml"
 )
 
-local ci_prefix = List("mise", "x", "--")
-
-local ci_env = new Mapping<String, String> {
-  ["MISE_ENV"] = "ci"
-}
+// CI pins versions in .github/workflows/hk.yaml; elsewhere the newest installed one is used.
+local function mise_exec(tool: String) =
+  List("mise", "x", "\(tool)@" + (read?("env:\(tool.toUpperCase())_VERSION") ?? "latest"), "--")
 
 local linters = new Mapping<String, Step> {
-  ["oxfmt"] = (Builtins.oxfmt) { prefix = ci_prefix; env = ci_env }
-  ["yamllint"] = (Builtins.yamllint) { prefix = ci_prefix; env = ci_env }
-  ["pinact"] = (Builtins.pinact) { prefix = ci_prefix; env = ci_env }
+  ["oxfmt"] = (Builtins.oxfmt) { prefix = mise_exec("oxfmt") }
+  ["yamllint"] = (Builtins.yamllint) { prefix = mise_exec("yamllint") }
+  ["pinact"] = (Builtins.pinact) { prefix = mise_exec("pinact") }
+  ["zizmor"] = (Builtins.zizmor) { prefix = mise_exec("zizmor") }
   ["mise"] = (Builtins.mise) {
     glob = mise_globs
   }
