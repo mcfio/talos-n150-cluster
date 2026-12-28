@@ -22,7 +22,7 @@ spec:
   upload:
     maxParallelFileReads: ${volume_parallelism:=2}
   retention:
-    keepLatest: 45 # ~2 weeks at the current 3-snapshots/day schedule
+    keepLatest: 46 # ~2 weeks at the current 3-snapshots/day schedule
   verification:
     verifyFilesPercent: 10 # read a sample back from R2, not only check that the blobs exist
     quick:

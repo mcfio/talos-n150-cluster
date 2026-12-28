@@ -5,7 +5,7 @@ kind: HelmRelease
 metadata:
   name: airprint
 spec:
-  interval: 12h
+  interval: 6h
   chart:
     kind: OCIRepository
     spec:
