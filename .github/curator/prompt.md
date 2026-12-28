@@ -50,11 +50,12 @@ coupled set for its datasource.
 A grouped PR is **not inherently suspicious** — evaluate each package
 independently:
 
-- Verify all members share the same datasource label and update type.
+- Verify all members share the same datasource label. Mixed patch, minor
+  and digest updates are normal.
 - Each member's diff shape should match its datasource's normal shape above.
 - If ALL members are individually safe, the group is safe.
 - Flag `needs-human` only if a member has a concerning change, an unexpected diff
-  shape, or the group mixes update types.
+  shape, or the group contains a major update.
 
 ## Changelog evaluation
 
