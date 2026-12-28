@@ -85,6 +85,12 @@
       labels: ["type/minor"],
     },
     {
+      // 0.x minors can break at any time. Must follow the minor rule to override its label.
+      matchUpdateTypes: ["minor"],
+      matchCurrentVersion: "/^v?0\\./",
+      labels: ["type/major"],
+    },
+    {
       matchUpdateTypes: ["patch"],
       labels: ["type/patch"],
     },
