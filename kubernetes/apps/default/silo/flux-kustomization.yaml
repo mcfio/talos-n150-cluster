@@ -1,0 +1,61 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: silo-postgres
+spec:
+  dependsOn:
+    - name: cloudnative-pg
+      namespace: cnpg-system
+    - name: plugin-barman-cloud
+      namespace: cnpg-system
+    - name: external-secrets
+      namespace: external-secrets
+  interval: 12h
+  path: ./kubernetes/apps/default/silo/postgres
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: default
+  wait: true
+  timeout: 10m
+  healthCheckExprs:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      failed: status.phase == 'Cluster is unrecoverable and needs manual intervention'
+      current: status.phase == 'Cluster in healthy state'
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &appname silo
+spec:
+  dependsOn:
+    - name: silo-postgres
+    - name: nfs-server
+    - name: external-secrets
+      namespace: external-secrets
+    - name: kopiur
+      namespace: kopiur-system
+    - name: kopiur-repository-r2
+      namespace: default
+  interval: 12h
+  path: ./kubernetes/apps/default/silo/resources
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: default
+  wait: false
+  components:
+    - ../../../../components/kopiur/backup
+    - ../../../../components/nfs-scaler
+  postBuild:
+    substitute:
+      app: *appname
+      volume_capacity: 50Gi
