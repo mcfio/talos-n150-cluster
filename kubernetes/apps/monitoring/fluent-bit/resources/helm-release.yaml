@@ -18,7 +18,7 @@ spec:
         [SERVICE]
           daemon off
           flush {{ .Values.flush }}
-          log_level {{ .Values.logLevel }}
+          log_level warn
           parsers_file /fluent-bit/etc/parsers.conf
           parsers_file /fluent-bit/etc/conf/custom_parsers.conf
           http_server on
@@ -93,4 +93,3 @@ spec:
       enabled: true
     dashboards:
       enabled: true
-    logLevel: warn
