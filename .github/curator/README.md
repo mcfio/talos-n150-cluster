@@ -141,7 +141,7 @@ must pass the required checks. The load-bearing controls:
   auto-merge) + `pull-requests:write`.
 - There is NO `curator/verdict` required status check. Auto-merge is enabled by
   the curator on `safe`; the required checks that gate the actual merge are
-  `hk` + `flate (kustomization)` + `flate (helmrelease)`.
+  `hk` + `flate`.
 
 ## Infrastructure
 

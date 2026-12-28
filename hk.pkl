@@ -46,14 +46,14 @@ hooks {
   ["check"] {
     steps = linters
   }
-  // Renders $RESOURCE for the PR curator; run by the flate workflow.
+  // Renders the PR for the curator; run by the flate workflow.
   ["flate-diff"] {
     steps {
       ["flate-diff"] {
         glob = List("kubernetes/**")
         env { ["FLATE_SUPPLY"] = ".github/flate-supply.yaml" }
         // Without a base, flate reports no changes in CI.
-        check = "mkdir -p curator && flate diff $RESOURCE --base origin/main -o github > curator/diff.$RESOURCE.md"
+        check = "mkdir -p curator && flate diff all --base origin/main -o github > curator/diff.all.md"
       }
     }
   }
