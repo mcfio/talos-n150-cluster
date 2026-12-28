@@ -62,8 +62,8 @@ can't reach this gate.
 The one accepted gap is **CRDs**: flate's `--skip-crds` default strips
 `CustomResourceDefinition` objects from the render — kustomize- and Helm-sourced alike
 since flate #182 — so a CRD change is invisible here. A recoverable gap (a bad CRD is a Git
-revert); closing it means `--skip-crds=false`, which floods every human-facing flate
-comment with OpenAPI schemas. Not worth it for recoverable risk.
+revert); closing it means `--skip-crds=false`, which floods the diff
+with OpenAPI schemas. Not worth it for recoverable risk.
 
 ## Pipeline (in order)
 
@@ -141,7 +141,7 @@ must pass the required checks. The load-bearing controls:
   auto-merge) + `pull-requests:write`.
 - There is NO `curator/verdict` required status check. Auto-merge is enabled by
   the curator on `safe`; the required checks that gate the actual merge are
-  `hk` + `flate (kustomization)` + `flate (helmrelease)`.
+  `hk` + `flate`.
 
 ## Infrastructure
 

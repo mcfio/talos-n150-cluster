@@ -4,21 +4,16 @@ name: flate
 on:
   pull_request: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   flate:
     runs-on: ubuntu-latest
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-${{ matrix.resource }}
-      cancel-in-progress: true
-    strategy:
-      fail-fast: false
-      matrix:
-        resource:
-          - kustomization
-          - helmrelease
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,92 +21,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Detect Kubernetes Changes
-        id: changed
-        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+      - name: Setup Mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          files: kubernetes/**
-
-      - name: Generate Token
-        id: app-token
-        if: steps.changed.outputs.any_changed == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ secrets.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          permission-pull-requests: write
-
-      - name: Setup Flate
-        if: steps.changed.outputs.any_changed == 'true'
-        uses: home-operations/flate/action@90cd40f400e6c81eda8aaac2be9766e9181790fc # v0.8.3
-        with:
-          # renovate: datasource=github-releases depName=home-operations/flate
-          version: 0.8.3
           cache: true
 
       - name: Render Flate Diff
-        id: diff
-        if: steps.changed.outputs.any_changed == 'true'
-        # pipefail, so a failed render fails the job instead of reading as "No diff"
-        shell: bash
-        env:
-          FLATE_PATH: ${{ github.workspace }}/kubernetes/apps
-          FLATE_SUPPLY: ${{ github.workspace }}/.github/flate-supply.yaml
-        run: |
-          raw="$(mktemp)"
-          flate diff "${{ matrix.resource }}" -o github | sed '/./,$!d' > "$raw"
-          if [[ ! -s "$raw" ]]; then
-            echo "No diff for ${{ matrix.resource }} — exiting cleanly"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # The curator's policy gate matches against this, so it must be the whole render.
-          mkdir -p curator
-          cp "$raw" "curator/diff.${{ matrix.resource }}.md"
-          # GitHub caps a comment body at 65536 chars. A wide renovate batch can
-          # exceed that, so trim the diff to fit and link the full render.
-          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          notice="> Diff truncated — it exceeds GitHub's 65536-char comment limit. Full render in the [workflow run](${run_url})."
-          # Reserve headroom for the code fence, the notice, and the sticky-comment marker.
-          max_raw=$(( 65536 - ${#notice} - 256 ))
-          if [[ $(wc -c < "$raw") -gt $max_raw ]]; then
-            head -c "$max_raw" "$raw" | sed '$d' > "$raw.trunc"
-            mv "$raw.trunc" "$raw"
-            truncated=true
-          fi
-          {
-            printf '```diff\n'
-            cat "$raw"
-            printf '\n```\n'
-            if [[ "${truncated:-}" == "true" ]]; then printf '\n%s\n' "$notice"; fi
-          } > flate-body.md
-
-      - name: Upsert PR comment
-        if: steps.changed.outputs.any_changed == 'true' && steps.diff.outputs.skip != 'true'
-        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+        uses: jdx/hk-action@3d8a3bd5c16d494548df6271896e65bea2187d60 # v0.1.1
         with:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          header: flate:${{ matrix.resource }}
-          path: flate-body.md
+          install: false # mise pins hk
+          command: run flate-diff
+          files: changed
 
-      # Curator input. Record the PR number + this resource's flate outcome so the
-      # downstream workflow_run can distinguish "clean diff" from "flate failed"
-      # (e.g. a dangling dependsOn renders non-zero — a hard no-merge, NOT no-change).
-      - name: Stage curator payload
-        if: steps.changed.outputs.any_changed == 'true'
-        env:
-          CHANGED: ${{ steps.changed.outputs.any_changed }}
-          SKIP: ${{ steps.diff.outputs.skip }}
-        run: |
-          mkdir -p curator
-          echo "${{ github.event.pull_request.number }}" > curator/pr-number
-          echo "$CHANGED" > curator/changed
-          echo "$SKIP" > curator/skip.${{ matrix.resource }}
-
-      - name: Upload curator payload
-        if: steps.changed.outputs.any_changed == 'true'
+      - name: Upload Curator Payload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: curator-${{ matrix.resource }}
+          name: curator-diff
           path: curator/
+          if-no-files-found: ignore # no manifests changed
           retention-days: 1

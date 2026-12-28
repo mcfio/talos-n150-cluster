@@ -25,7 +25,9 @@ local linters = new Mapping<String, Step> {
   ["flate"] {
     glob = List("kubernetes/**", ".github/flate-supply.yaml")
     env { ["FLATE_SUPPLY"] = ".github/flate-supply.yaml" }
-    check = "flate test"
+    // hk truncates long annotations, and flate lists passes before some errors.
+    shell = "bash -o pipefail -c"
+    check = "flate test | grep -v ✓"
   }
   ["talos"] {
     glob = List("talos/**")
@@ -45,5 +47,16 @@ hooks {
   }
   ["check"] {
     steps = linters
+  }
+  // Renders the PR for the curator; run by the flate workflow.
+  ["flate-diff"] {
+    steps {
+      ["flate-diff"] {
+        glob = List("kubernetes/**")
+        env { ["FLATE_SUPPLY"] = ".github/flate-supply.yaml" }
+        // Without a base, flate reports no changes in CI.
+        check = "mkdir -p curator && flate diff all --base origin/main -o github > curator/diff.all.md"
+      }
+    }
   }
 }
