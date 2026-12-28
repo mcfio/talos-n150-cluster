@@ -28,6 +28,9 @@ jobs:
           cache: true
 
       - name: Run Checks
+        uses: jdx/hk-action@3d8a3bd5c16d494548df6271896e65bea2187d60 # v0.1.1
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: mise exec -- hk check --all --no-fail-fast
+        with:
+          install: false # mise pins hk
+          args: --no-fail-fast
