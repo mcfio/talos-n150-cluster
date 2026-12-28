@@ -115,3 +115,67 @@ jobs:
           name: curator-${{ matrix.resource }}
           path: curator/
           retention-days: 1
+
+  annotate:
+    runs-on: ubuntu-latest
+    # A fork's token cannot write checks.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    # The curator refuses to merge when this workflow fails, and annotations are only a reading aid.
+    continue-on-error: true
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-annotate
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect Kubernetes Changes
+        id: changed
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+        with:
+          files: kubernetes/**
+
+      - name: Setup Flate
+        if: steps.changed.outputs.any_changed == 'true'
+        uses: home-operations/flate/action@90cd40f400e6c81eda8aaac2be9766e9181790fc # v0.8.3
+        with:
+          # renovate: datasource=github-releases depName=home-operations/flate
+          version: 0.8.3
+          cache: true
+
+      - name: Render
+        if: steps.changed.outputs.any_changed == 'true'
+        env:
+          FLATE_PATH: ${{ github.workspace }}/kubernetes/apps
+          FLATE_SUPPLY: ${{ github.workspace }}/.github/flate-supply.yaml
+        run: |
+          mkdir renders
+          flate get ks -o json > renders/kustomizations.json
+          flate build ks --only-kinds HelmRelease -o json > renders/helmreleases.json
+          for resource in kustomization helmrelease; do
+            flate diff "$resource" -o json > "renders/$resource.json"
+            flate diff "$resource" -o github > "renders/$resource.md"
+          done
+
+      - name: Annotate Changed Files
+        if: steps.changed.outputs.any_changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          .github/flate/annotate.py --base "$BASE" --head "$HEAD" --renders renders > payloads
+          id=""
+          while IFS= read -r payload; do
+            if [[ -z "$id" ]]; then
+              id="$(gh api "repos/$GITHUB_REPOSITORY/check-runs" --input - --jq .id <<< "$payload")"
+            else
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$id" --input - --silent <<< "$payload"
+            fi
+          done < payloads
