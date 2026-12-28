@@ -65,7 +65,7 @@ talos/
 ### GitOps workflow
 
 1. Renovate opens PRs for tool/image/chart updates on its schedule.
-2. GitHub Actions runs lint (hk-aware) and `flate diff` (offline render of branch vs. main) on every PR. The diff is in the summary of each `flate` run.
+2. GitHub Actions runs lint (hk-aware) and `flate diff` (offline render of branch vs. main) on every PR. The diff is the PR curator's input.
 3. Reviewer (me) merges. Flux reconciles `kubernetes/flux/config/` on its interval, walks the Kustomization graph, applies changes in `dependsOn` order with health-gating.
 4. Drift is recovered automatically — Flux owns the cluster, the cluster doesn't own itself.
 

@@ -62,8 +62,8 @@ can't reach this gate.
 The one accepted gap is **CRDs**: flate's `--skip-crds` default strips
 `CustomResourceDefinition` objects from the render — kustomize- and Helm-sourced alike
 since flate #182 — so a CRD change is invisible here. A recoverable gap (a bad CRD is a Git
-revert); closing it means `--skip-crds=false`, which floods every human-facing flate
-summary with OpenAPI schemas. Not worth it for recoverable risk.
+revert); closing it means `--skip-crds=false`, which floods the diff
+with OpenAPI schemas. Not worth it for recoverable risk.
 
 ## Pipeline (in order)
 

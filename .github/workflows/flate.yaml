@@ -33,7 +33,6 @@ jobs:
           command: run flate-diff
           files: changed
 
-      # A job summary cannot be read by another workflow, so the curator gets the file.
       - name: Upload Curator Payload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -41,14 +40,3 @@ jobs:
           path: curator/
           if-no-files-found: ignore # no manifests changed
           retention-days: 1
-
-      - name: Show Diff in Summary
-        if: hashFiles('curator/*') != ''
-        env:
-          DIFF: curator/diff.all.md
-        run: |
-          {
-            echo '``````diff'
-            if [[ -s "$DIFF" ]]; then cat "$DIFF"; else echo "No rendered changes."; fi
-            echo '``````'
-          } >> "$GITHUB_STEP_SUMMARY"
