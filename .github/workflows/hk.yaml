@@ -30,4 +30,4 @@ jobs:
       - name: Run Checks
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: mise exec -- hk check --all
+        run: mise exec -- hk check --all --no-fail-fast

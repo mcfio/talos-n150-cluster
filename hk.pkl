@@ -9,9 +9,16 @@ local mise_globs = List(
 
 local linters = new Mapping<String, Step> {
   ["oxfmt"] = Builtins.oxfmt
-  ["ryl"] = Builtins.ryl
+  ["ryl"] = (Builtins.ryl) {
+    // ryl's default format prints its own annotations in Actions, duplicating hk's.
+    check { command { argv = List("ryl", "check", "--output-format", "standard", "{{files}}") } }
+    diagnostic_format = "stylish"
+  }
   ["pinact"] = Builtins.pinact
-  ["zizmor"] = Builtins.zizmor
+  ["zizmor"] = (Builtins.zizmor) {
+    // zizmor's SARIF output exits 0 on findings; its default output parses as rustc.
+    diagnostic_format = "rustc"
+  }
   ["mise"] = (Builtins.mise) {
     glob = mise_globs
   }
