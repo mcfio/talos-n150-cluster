@@ -117,7 +117,7 @@ def annotate(path, line, paths, rendered):
     elif owners is None:
         apps = Counter("/".join(change[0]) if change[0] else "unknown" for change in changes)
         title = f"flate: shared file, {count} rendered objects changed in this PR"
-        message = "\n".join(f"{app}: {hits} field changes" for app, hits in sorted(apps.items()))
+        message = "\n".join(f"{app}: {hits} field{'s' if hits > 1 else ''}" for app, hits in sorted(apps.items()))
     else:
         title = f"flate: {count} rendered object{'s' if count > 1 else ''} changed"
         message = describe(changes)
