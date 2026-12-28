@@ -26,64 +26,36 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Detect Kubernetes Changes
-        id: changed
-        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+      - name: Setup Mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          files: kubernetes/**
-
-      - name: Setup Flate
-        if: steps.changed.outputs.any_changed == 'true'
-        uses: home-operations/flate/action@90cd40f400e6c81eda8aaac2be9766e9181790fc # v0.8.3
-        with:
-          # renovate: datasource=github-releases depName=home-operations/flate
-          version: 0.8.3
           cache: true
 
       - name: Render Flate Diff
-        id: diff
-        if: steps.changed.outputs.any_changed == 'true'
-        # pipefail, so a failed render fails the job instead of reading as "No diff"
-        shell: bash
+        uses: jdx/hk-action@3d8a3bd5c16d494548df6271896e65bea2187d60 # v0.1.1
         env:
-          FLATE_PATH: ${{ github.workspace }}/kubernetes/apps
-          FLATE_SUPPLY: ${{ github.workspace }}/.github/flate-supply.yaml
           RESOURCE: ${{ matrix.resource }}
-        run: |
-          raw="$(mktemp)"
-          flate diff "$RESOURCE" -o github | sed '/./,$!d' > "$raw"
-          if [[ ! -s "$raw" ]]; then
-            echo "No rendered changes." >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # A job summary cannot be read by another workflow, so the curator gets its own copy.
-          mkdir -p curator
-          cp "$raw" "curator/diff.$RESOURCE.md"
-          {
-            echo '``````diff'
-            cat "$raw"
-            echo '``````'
-          } >> "$GITHUB_STEP_SUMMARY"
+        with:
+          install: false # mise pins hk
+          command: run flate-diff
+          files: changed
 
-      # Curator input. Record the PR number + this resource's flate outcome so the
-      # downstream workflow_run can distinguish "clean diff" from "flate failed"
-      # (e.g. a dangling dependsOn renders non-zero — a hard no-merge, NOT no-change).
-      - name: Stage curator payload
-        if: steps.changed.outputs.any_changed == 'true'
-        env:
-          CHANGED: ${{ steps.changed.outputs.any_changed }}
-          SKIP: ${{ steps.diff.outputs.skip }}
-        run: |
-          mkdir -p curator
-          echo "${{ github.event.pull_request.number }}" > curator/pr-number
-          echo "$CHANGED" > curator/changed
-          echo "$SKIP" > curator/skip.${{ matrix.resource }}
-
-      - name: Upload curator payload
-        if: steps.changed.outputs.any_changed == 'true'
+      # A job summary cannot be read by another workflow, so the curator gets the file.
+      - name: Upload Curator Payload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: curator-${{ matrix.resource }}
           path: curator/
+          if-no-files-found: ignore # no manifests changed
           retention-days: 1
+
+      - name: Show Diff in Summary
+        if: hashFiles('curator/*') != ''
+        env:
+          DIFF: curator/diff.${{ matrix.resource }}.md
+        run: |
+          {
+            echo '``````diff'
+            if [[ -s "$DIFF" ]]; then cat "$DIFF"; else echo "No rendered changes."; fi
+            echo '``````'
+          } >> "$GITHUB_STEP_SUMMARY"
