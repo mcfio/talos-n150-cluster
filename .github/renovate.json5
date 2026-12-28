@@ -5,6 +5,7 @@
     // (incl. `annotated` for `# renovate:`-commented inline pins), overrides,
     // policies, and versioning. See default.json for the full list.
     "github>home-operations/renovate-presets#12.0.0",
+    "github>home-operations/renovate-presets//apps/cnpg.json5#12.0.0",
     "github>home-operations/renovate-presets//apps/grafanaDashboards.json5#12.0.0",
     "github>home-operations/renovate-presets//apps/talosFactory.json5#12.0.0",
     "group:allNonMajor",
@@ -138,6 +139,13 @@
       matchUpdateTypes: ["minor", "patch"],
       matchPackageNames: ["/kube-prometheus-stack/"],
       ignoreTests: false,
+      schedule: ["before 6am on Monday"],
+    },
+    {
+      description: "Silo tags every main build as build-N, and any build can carry a database migration",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/silo-server/silo-server"],
+      versioning: "regex:^build-(?<major>\\d+)$",
       schedule: ["before 6am on Monday"],
     },
     // Groups

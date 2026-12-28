@@ -1,0 +1,37 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/cluster_v1.json
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: silo-postgres
+spec:
+  instances: 1
+  # A PDB on a single instance blocks node drains
+  enablePDB: false
+  # Stay on 18: Silo's image ships pg_dump 18, which cannot back up a newer server
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+  storage:
+    size: 10Gi
+    storageClass: ceph-replicated
+  bootstrap:
+    initdb:
+      database: silo
+      owner: silo
+      # In the default C locale, Silo's search ignores titles in non-Latin scripts
+      localeCollate: en_US.UTF-8
+      localeCType: en_US.UTF-8
+      # pgvector is not a trusted extension, so Silo's own role cannot create it
+      postInitApplicationSQL:
+        - CREATE EXTENSION vector
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: silo-postgres
+        serverName: silo-postgres
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
