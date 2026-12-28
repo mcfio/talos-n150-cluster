@@ -32,15 +32,6 @@ jobs:
         with:
           files: kubernetes/**
 
-      - name: Generate Token
-        id: app-token
-        if: steps.changed.outputs.any_changed == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ secrets.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          permission-pull-requests: write
-
       - name: Setup Flate
         if: steps.changed.outputs.any_changed == 'true'
         uses: home-operations/flate/action@90cd40f400e6c81eda8aaac2be9766e9181790fc # v0.8.3
@@ -57,42 +48,23 @@ jobs:
         env:
           FLATE_PATH: ${{ github.workspace }}/kubernetes/apps
           FLATE_SUPPLY: ${{ github.workspace }}/.github/flate-supply.yaml
+          RESOURCE: ${{ matrix.resource }}
         run: |
           raw="$(mktemp)"
-          flate diff "${{ matrix.resource }}" -o github | sed '/./,$!d' > "$raw"
+          flate diff "$RESOURCE" -o github | sed '/./,$!d' > "$raw"
           if [[ ! -s "$raw" ]]; then
-            echo "No diff for ${{ matrix.resource }} — exiting cleanly"
+            echo "No rendered changes." >> "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The curator's policy gate matches against this, so it must be the whole render.
+          # A job summary cannot be read by another workflow, so the curator gets its own copy.
           mkdir -p curator
-          cp "$raw" "curator/diff.${{ matrix.resource }}.md"
-          # GitHub caps a comment body at 65536 chars. A wide renovate batch can
-          # exceed that, so trim the diff to fit and link the full render.
-          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          notice="> Diff truncated — it exceeds GitHub's 65536-char comment limit. Full render in the [workflow run](${run_url})."
-          # Reserve headroom for the code fence, the notice, and the sticky-comment marker.
-          max_raw=$(( 65536 - ${#notice} - 256 ))
-          if [[ $(wc -c < "$raw") -gt $max_raw ]]; then
-            head -c "$max_raw" "$raw" | sed '$d' > "$raw.trunc"
-            mv "$raw.trunc" "$raw"
-            truncated=true
-          fi
+          cp "$raw" "curator/diff.$RESOURCE.md"
           {
-            printf '```diff\n'
+            echo '``````diff'
             cat "$raw"
-            printf '\n```\n'
-            if [[ "${truncated:-}" == "true" ]]; then printf '\n%s\n' "$notice"; fi
-          } > flate-body.md
-
-      - name: Upsert PR comment
-        if: steps.changed.outputs.any_changed == 'true' && steps.diff.outputs.skip != 'true'
-        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
-        with:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          header: flate:${{ matrix.resource }}
-          path: flate-body.md
+            echo '``````'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Curator input. Record the PR number + this resource's flate outcome so the
       # downstream workflow_run can distinguish "clean diff" from "flate failed"
@@ -115,67 +87,3 @@ jobs:
           name: curator-${{ matrix.resource }}
           path: curator/
           retention-days: 1
-
-  annotate:
-    runs-on: ubuntu-latest
-    # A fork's token cannot write checks.
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    # The curator refuses to merge when this workflow fails, and annotations are only a reading aid.
-    continue-on-error: true
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-annotate
-      cancel-in-progress: true
-    permissions:
-      contents: read
-      checks: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Detect Kubernetes Changes
-        id: changed
-        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
-        with:
-          files: kubernetes/**
-
-      - name: Setup Flate
-        if: steps.changed.outputs.any_changed == 'true'
-        uses: home-operations/flate/action@90cd40f400e6c81eda8aaac2be9766e9181790fc # v0.8.3
-        with:
-          # renovate: datasource=github-releases depName=home-operations/flate
-          version: 0.8.3
-          cache: true
-
-      - name: Render
-        if: steps.changed.outputs.any_changed == 'true'
-        env:
-          FLATE_PATH: ${{ github.workspace }}/kubernetes/apps
-          FLATE_SUPPLY: ${{ github.workspace }}/.github/flate-supply.yaml
-        run: |
-          mkdir renders
-          flate get ks -o json > renders/kustomizations.json
-          flate build ks --only-kinds HelmRelease -o json > renders/helmreleases.json
-          for resource in kustomization helmrelease; do
-            flate diff "$resource" -o json > "renders/$resource.json"
-            flate diff "$resource" -o github > "renders/$resource.md"
-          done
-
-      - name: Annotate Changed Files
-        if: steps.changed.outputs.any_changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          .github/flate/annotate.py --base "$BASE" --head "$HEAD" --renders renders > payloads
-          id=""
-          while IFS= read -r payload; do
-            if [[ -z "$id" ]]; then
-              id="$(gh api "repos/$GITHUB_REPOSITORY/check-runs" --input - --jq .id <<< "$payload")"
-            else
-              gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$id" --input - --silent <<< "$payload"
-            fi
-          done < payloads
