@@ -14,9 +14,62 @@ spec:
       ref:
         tag: 1.1.2
   values:
+    operatorConfig:
+      driverSpecDefaults:
+        imageSet:
+          name: rook-csi-operator-image-set-configmap
+        log:
+          rotation:
+            enabled: false
+        nodePlugin:
+          priorityClassName: system-node-critical
+        controllerPlugin:
+          priorityClassName: system-cluster-critical
     drivers:
       cephfs:
-        enabled: false
+        enabled: true
+        name: rook-ceph.cephfs.csi.ceph.com
+        grpcTimeout: 150
+        log:
+          rotation:
+            enabled: false
+        snapshotPolicy: volumeSnapshot
+        nodePlugin:
+          resources: &nodeResources
+            plugin:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                memory: 1Gi
+            registrar:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+        controllerPlugin:
+          resources: &controllerResources
+            plugin:
+              requests:
+                memory: 512Mi
+              limits:
+                memory: 1Gi
+            omapGenerator:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                memory: 1Gi
+            attacher: &sidecarResources
+              requests:
+                cpu: 100m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+            provisioner: *sidecarResources
+            resizer: *sidecarResources
+            snapshotter: *sidecarResources
       nfs:
         enabled: false
       nvmeof:
@@ -24,4 +77,12 @@ spec:
       rbd:
         enabled: true
         name: rook-ceph.rbd.csi.ceph.com
+        grpcTimeout: 150
+        log:
+          rotation:
+            enabled: false
         snapshotPolicy: volumeSnapshot
+        nodePlugin:
+          resources: *nodeResources
+        controllerPlugin:
+          resources: *controllerResources
