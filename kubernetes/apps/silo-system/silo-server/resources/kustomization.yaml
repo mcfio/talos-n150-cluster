@@ -8,3 +8,9 @@ resources:
   - ./resource-claim-template.yaml
   - ./helm-release.yaml
   - ./grafana-dashboard.yaml
+configMapGenerator:
+  - name: silo-transcode-nodes
+    files:
+      - ./transcode-nodes.yaml
+    options:
+      disableNameSuffixHash: true

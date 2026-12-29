@@ -10,3 +10,4 @@ resources:
   - ./silo-database/flux-kustomization.yaml
   - ./silo-redis/flux-kustomization.yaml
   - ./silo-server/flux-kustomization.yaml
+  - ./silo-transcode/flux-kustomization.yaml

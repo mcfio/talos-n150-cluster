@@ -6,10 +6,10 @@ metadata:
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
-    kind: Deployment
+    kind: ${nfs_scale_kind:=Deployment}
     name: ${app}
   minReplicas: 0
-  maxReplicas: 1
+  maxReplicas: ${nfs_max_replicas:=1}
   metrics:
     - type: External
       external:
@@ -17,7 +17,7 @@ spec:
           name: nfs_server_ready
         target:
           type: Value
-          value: "1"
+          value: ${nfs_target:=1}
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 10
