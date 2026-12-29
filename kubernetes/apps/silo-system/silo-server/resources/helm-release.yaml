@@ -52,6 +52,7 @@ spec:
               SILO_PUBLIC_URL: https://silo.milton.mcf.io
               # Only the pods in front of Silo may set the client address; the default also trusts the LAN
               SILO_TRUSTED_PROXIES: 10.45.0.0/16
+              SILO_TRANSCODE_NODES_FILE: /config/transcode-nodes.yaml
               SILO_ARTWORK_STORAGE: s3
               SILO_S3_PUBLIC_ENDPOINT: &r2 https://d1f0621fbc1ba3f26f44754274430881.r2.cloudflarestorage.com
               SILO_S3_PUBLIC_REGION: auto
@@ -150,6 +151,19 @@ spec:
         existingClaim: "{{ .Release.Name }}"
         globalMounts:
           - path: /config/silo
+      transcode-nodes:
+        type: configMap
+        name: silo-transcode-nodes
+        globalMounts:
+          - path: /config/transcode-nodes.yaml
+            subPath: transcode-nodes.yaml
+            readOnly: true
+      transcode-keys:
+        type: secret
+        name: silo-transcode
+        globalMounts:
+          - path: /keys
+            readOnly: true
       media:
         type: nfs
         server: 10.46.100.100 # Use IP instead of nfs-server.default.svc.cluster.local

@@ -1,0 +1,29 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &appname silo-transcode
+spec:
+  dependsOn:
+    - name: silo-server
+    - name: nfs-server
+      namespace: default
+  interval: 12h
+  path: ./kubernetes/apps/silo-system/silo-transcode/resources
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: silo-system
+  wait: false
+  components:
+    - ../../../../components/nfs-scaler
+  postBuild:
+    substitute:
+      app: *appname
+      nfs_scale_kind: StatefulSet
+      nfs_max_replicas: "3"
+      # The metric is 0 or 1, so a third of that asks for all three nodes
+      nfs_target: 334m
