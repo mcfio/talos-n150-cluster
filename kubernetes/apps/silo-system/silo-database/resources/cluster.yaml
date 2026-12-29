@@ -13,19 +13,16 @@ spec:
   storage:
     size: 10Gi
     storageClass: ceph-replicated
-  # Restores the database from its previous namespace; replaced by initdb after the move
   bootstrap:
-    recovery:
-      source: previous
+    initdb:
       database: silo
       owner: silo
-  externalClusters:
-    - name: previous
-      plugin:
-        name: barman-cloud.cloudnative-pg.io
-        parameters:
-          barmanObjectName: silo-database
-          serverName: silo-postgres
+      # In the default C locale, Silo's search ignores titles in non-Latin scripts
+      localeCollate: en_US.UTF-8
+      localeCType: en_US.UTF-8
+      # pgvector is not a trusted extension, so Silo's own role cannot create it
+      postInitApplicationSQL:
+        - CREATE EXTENSION vector
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
