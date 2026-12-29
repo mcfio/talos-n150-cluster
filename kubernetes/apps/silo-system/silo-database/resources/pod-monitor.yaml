@@ -3,11 +3,11 @@
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
-  name: silo-postgres
+  name: silo-database
 spec:
   podMetricsEndpoints:
     - port: metrics
   selector:
     matchLabels:
-      cnpg.io/cluster: silo-postgres
+      cnpg.io/cluster: silo-database
       cnpg.io/podRole: instance

@@ -7,5 +7,5 @@ components:
   - ../../components/alerts
 resources:
   - ./namespace.yaml
-  - ./resource-claim-template.yaml
-  - ./silo/flux-kustomization.yaml
+  - ./silo-database/flux-kustomization.yaml
+  - ./silo-server/flux-kustomization.yaml

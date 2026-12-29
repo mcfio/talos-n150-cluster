@@ -3,7 +3,7 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: silo-postgres
+  name: silo-database
 spec:
   instances: 1
   # A PDB on a single instance blocks node drains
@@ -24,14 +24,14 @@ spec:
       plugin:
         name: barman-cloud.cloudnative-pg.io
         parameters:
-          barmanObjectName: silo-postgres
+          barmanObjectName: silo-database
           serverName: silo-postgres
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
       parameters:
-        barmanObjectName: silo-postgres
-        serverName: silo
+        barmanObjectName: silo-database
+        serverName: silo-database
   resources:
     requests:
       cpu: 100m

@@ -3,7 +3,7 @@
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: silo
+  name: silo-server
 spec:
   interval: 12h
   chart:
@@ -19,7 +19,7 @@ spec:
             subject: ^https://github.com/bjw-s-labs/helm-charts/.*$
   values:
     controllers:
-      silo:
+      silo-server:
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -36,7 +36,7 @@ spec:
               DATABASE_URL:
                 valueFrom:
                   secretKeyRef:
-                    name: silo-postgres-app
+                    name: silo-database-app
                     key: uri
               SECRET_KEY:
                 valueFrom:
@@ -44,7 +44,7 @@ spec:
                     name: "{{ .Release.Name }}"
                     key: SECRET_KEY
               SILO_METRICS_LISTEN: 0.0.0.0:9090
-              SILO_PUBLIC_URL: https://{{ .Release.Name }}.milton.mcf.io
+              SILO_PUBLIC_URL: https://silo.milton.mcf.io
               SILO_ARTWORK_STORAGE: s3
               SILO_S3_PUBLIC_ENDPOINT: &r2 https://d1f0621fbc1ba3f26f44754274430881.r2.cloudflarestorage.com
               SILO_S3_PUBLIC_REGION: auto
@@ -134,7 +134,7 @@ spec:
     route:
       app:
         hostnames:
-          - "{{ .Release.Name }}.milton.mcf.io"
+          - silo.milton.mcf.io
         parentRefs:
           - name: internal
             namespace: ingress-system

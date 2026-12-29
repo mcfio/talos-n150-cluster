@@ -3,18 +3,18 @@
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
-  name: silo-postgres
+  name: silo-database
 spec:
   retentionPolicy: 14d
   configuration:
-    destinationPath: s3://talos-n150-cluster-silo-postgres/
+    destinationPath: s3://talos-n150-cluster-silo-database/
     endpointURL: https://d1f0621fbc1ba3f26f44754274430881.r2.cloudflarestorage.com
     s3Credentials:
       accessKeyId:
-        name: silo-postgres-r2
+        name: silo-database-r2
         key: AWS_ACCESS_KEY_ID
       secretAccessKey:
-        name: silo-postgres-r2
+        name: silo-database-r2
         key: AWS_SECRET_ACCESS_KEY
     data:
       compression: gzip

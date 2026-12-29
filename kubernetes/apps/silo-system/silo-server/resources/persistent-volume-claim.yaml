@@ -3,7 +3,7 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: silo
+  name: silo-server
 spec:
   accessModes:
     - ReadWriteOnce
