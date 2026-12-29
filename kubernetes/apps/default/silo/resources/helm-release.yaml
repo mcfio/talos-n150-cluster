@@ -45,7 +45,6 @@ spec:
                     key: SECRET_KEY
               SILO_METRICS_LISTEN: 0.0.0.0:9090
               SILO_PUBLIC_URL: https://{{ .Release.Name }}.milton.mcf.io
-              # Moving storage needs these unset first, then a managed transition in Silo
               SILO_ARTWORK_STORAGE: s3
               SILO_S3_PUBLIC_ENDPOINT: &r2 https://d1f0621fbc1ba3f26f44754274430881.r2.cloudflarestorage.com
               SILO_S3_PUBLIC_REGION: auto
