@@ -49,7 +49,7 @@ spec:
                     name: "{{ .Release.Name }}"
                     key: SECRET_KEY
               SILO_METRICS_LISTEN: 0.0.0.0:9090
-              SILO_PUBLIC_URL: https://silo.milton.mcf.io
+              SILO_PUBLIC_URL: https://silo.mcf.io
               # Only the pods in front of Silo may set the client address; the default also trusts the LAN
               SILO_TRUSTED_PROXIES: 10.45.0.0/16
               SILO_TRANSCODE_NODES_FILE: /config/transcode-nodes.yaml
@@ -130,22 +130,53 @@ spec:
           type: RuntimeDefault
     service:
       app:
+        primary: true
+        # Transcode nodes and routes reach the server by this name
+        forceRename: "{{ .Release.Name }}"
         ports:
           http:
             port: *port
           metrics:
             port: 9090
+      # Lets apps at home reach Silo without going through the gateway or the tunnel
+      lan:
+        controller: silo-server
+        type: LoadBalancer
+        externalTrafficPolicy: Local
+        annotations:
+          lbipam.cilium.io/ips: 192.168.46.111
+        ports:
+          http:
+            port: *port
+          direct:
+            port: 8094
+            protocol: UDP
     serviceMonitor:
       app:
+        service:
+          identifier: app
         endpoints:
           - port: metrics
     route:
       app:
+        # A renamed route briefly drops its DNS record
+        forceRename: "{{ .Release.Name }}"
         hostnames:
           - silo.milton.mcf.io
         parentRefs:
           - name: internal
             namespace: ingress-system
+        rules: &rules
+          - backendRefs:
+              - identifier: app
+                port: *port
+      public:
+        hostnames:
+          - silo.mcf.io
+        parentRefs:
+          - name: external
+            namespace: ingress-system
+        rules: *rules
     persistence:
       config:
         existingClaim: "{{ .Release.Name }}"
