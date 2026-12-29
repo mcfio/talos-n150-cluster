@@ -9,7 +9,7 @@ spec:
   # A PDB on a single instance blocks node drains
   enablePDB: false
   # Stay on 18: Silo's image ships pg_dump 18, which cannot back up a newer server
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie
   storage:
     size: 10Gi
     storageClass: ceph-replicated
