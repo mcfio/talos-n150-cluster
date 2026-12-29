@@ -39,10 +39,6 @@ spec:
     - name: nfs-server
     - name: external-secrets
       namespace: external-secrets
-    - name: kopiur
-      namespace: kopiur-system
-    - name: kopiur-repository-r2
-      namespace: default
   interval: 12h
   path: ./kubernetes/apps/default/silo/resources
   prune: true
@@ -53,9 +49,7 @@ spec:
   targetNamespace: default
   wait: false
   components:
-    - ../../../../components/kopiur/backup
     - ../../../../components/nfs-scaler
   postBuild:
     substitute:
       app: *appname
-      volume_capacity: 50Gi
