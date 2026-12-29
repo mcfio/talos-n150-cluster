@@ -144,7 +144,7 @@ spec:
         type: LoadBalancer
         externalTrafficPolicy: Local
         annotations:
-          lbipam.cilium.io/ips: 192.168.46.111
+          lbipam.cilium.io/ips: 192.168.46.115
         ports:
           http:
             port: *port
