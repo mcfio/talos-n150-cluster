@@ -111,7 +111,7 @@ spec:
       terminationGracePeriodSeconds: 130
       resourceClaims:
         - name: gpu
-          resourceClaimTemplateName: intel-gpu
+          resourceClaimTemplateName: silo-gpu
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

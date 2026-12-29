@@ -13,13 +13,13 @@ spec:
     - name: external-secrets
       namespace: external-secrets
   interval: 12h
-  path: ./kubernetes/apps/default/silo/postgres
+  path: ./kubernetes/apps/silo/silo/postgres
   prune: true
   sourceRef:
     kind: GitRepository
     name: flux-system
     namespace: flux-system
-  targetNamespace: default
+  targetNamespace: silo
   wait: true
   timeout: 10m
   healthCheckExprs:
@@ -37,16 +37,17 @@ spec:
   dependsOn:
     - name: silo-postgres
     - name: nfs-server
+      namespace: default
     - name: external-secrets
       namespace: external-secrets
   interval: 12h
-  path: ./kubernetes/apps/default/silo/resources
+  path: ./kubernetes/apps/silo/silo/resources
   prune: true
   sourceRef:
     kind: GitRepository
     name: flux-system
     namespace: flux-system
-  targetNamespace: default
+  targetNamespace: silo
   wait: false
   components:
     - ../../../../components/nfs-scaler

@@ -1,0 +1,10 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: not-used
+  labels:
+    # Admin-access claims let Silo's pods share a GPU with each other and with Plex
+    resource.kubernetes.io/admin-access: "true"
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

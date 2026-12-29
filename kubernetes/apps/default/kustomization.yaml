@@ -24,7 +24,6 @@ resources:
   - ./miru/flux-kustomization.yaml
   - ./recyclarr/flux-kustomization.yaml
   - ./seerr/flux-kustomization.yaml
-  - ./silo/flux-kustomization.yaml
   - ./home-assistant/flux-kustomization.yaml
   - ./matter-server/flux-kustomization.yaml
   - ./scrypted/flux-kustomization.yaml
