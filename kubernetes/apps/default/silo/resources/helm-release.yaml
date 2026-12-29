@@ -45,6 +45,28 @@ spec:
                     key: SECRET_KEY
               SILO_METRICS_LISTEN: 0.0.0.0:9090
               SILO_PUBLIC_URL: https://{{ .Release.Name }}.milton.mcf.io
+              SILO_ARTWORK_STORAGE: s3
+              SILO_S3_PUBLIC_ENDPOINT: &r2 https://d1f0621fbc1ba3f26f44754274430881.r2.cloudflarestorage.com
+              SILO_S3_PUBLIC_REGION: auto
+              SILO_S3_PUBLIC_BUCKET: talos-n150-cluster-silo-assets
+              SILO_S3_PUBLIC_PATH_STYLE: "true"
+              SILO_S3_PUBLIC_URL_AUTH: presigned
+              SILO_S3_PUBLIC_ACCESS_KEY: &accessKey
+                valueFrom:
+                  secretKeyRef:
+                    name: silo-r2
+                    key: access-key-id
+              SILO_S3_PUBLIC_SECRET_KEY: &secretKey
+                valueFrom:
+                  secretKeyRef:
+                    name: silo-r2
+                    key: secret-access-key
+              SILO_S3_PRIVATE_ENDPOINT: *r2
+              SILO_S3_PRIVATE_REGION: auto
+              SILO_S3_PRIVATE_BUCKET: talos-n150-cluster-silo-private
+              SILO_S3_PRIVATE_PATH_STYLE: "true"
+              SILO_S3_PRIVATE_ACCESS_KEY: *accessKey
+              SILO_S3_PRIVATE_SECRET_KEY: *secretKey
             probes:
               liveness:
                 enabled: true
