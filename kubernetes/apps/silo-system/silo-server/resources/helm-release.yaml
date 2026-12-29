@@ -159,8 +159,6 @@ spec:
           - port: metrics
     route:
       app:
-        # A renamed route briefly drops its DNS record
-        forceRename: "{{ .Release.Name }}"
         hostnames:
           - silo.milton.mcf.io
         parentRefs:
