@@ -3,10 +3,7 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: silo
-  annotations:
-    # The bound claim carries an immutable dataSourceRef that this manifest omits
-    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+  name: silo-server
 spec:
   accessModes:
     - ReadWriteOnce
