@@ -8,4 +8,5 @@ components:
 resources:
   - ./namespace.yaml
   - ./silo-database/flux-kustomization.yaml
+  - ./silo-redis/flux-kustomization.yaml
   - ./silo-server/flux-kustomization.yaml
