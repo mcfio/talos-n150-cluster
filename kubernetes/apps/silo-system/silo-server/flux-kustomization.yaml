@@ -7,6 +7,7 @@ metadata:
 spec:
   dependsOn:
     - name: silo-database
+    - name: silo-redis
     - name: nfs-server
       namespace: default
     - name: external-secrets

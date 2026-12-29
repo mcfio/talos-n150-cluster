@@ -1,0 +1,77 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/refs/tags/app-template-5.5.2/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: silo-redis
+spec:
+  interval: 12h
+  chart:
+    kind: OCIRepository
+    spec:
+      url: oci://ghcr.io/bjw-s-labs/helm/app-template
+      ref:
+        tag: 5.5.2
+      verify:
+        provider: cosign
+        matchOIDCIdentity:
+          - issuer: ^https://token.actions.githubusercontent.com$
+            subject: ^https://github.com/bjw-s-labs/helm-charts/.*$
+  values:
+    controllers:
+      silo-redis:
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/library/redis
+              tag: 8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+            # Sessions and coordination state only, so nothing is written to disk
+            args:
+              - redis-server
+              - --requirepass
+              - $(REDIS_PASSWORD)
+              - --save
+              - ""
+              - --appendonly
+              - "no"
+            env:
+              REDIS_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: silo-redis
+                    key: password
+            probes:
+              liveness:
+                enabled: true
+              readiness:
+                enabled: true
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 256Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        ports:
+          redis:
+            port: 6379
+    persistence:
+      data:
+        type: emptyDir
