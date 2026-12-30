@@ -11,11 +11,11 @@ spec:
     spec:
       url: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-instance
       ref:
-        tag: 0.65.0
+        tag: 0.66.0
   values:
     instance:
       distribution:
-        artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.65.0
+        artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.66.0
       cluster:
         networkPolicy: false
         size: medium
