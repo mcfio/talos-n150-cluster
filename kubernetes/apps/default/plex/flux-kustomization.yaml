@@ -23,6 +23,28 @@ spec:
   components:
     - ../../../../components/kopiur/backup
     - ../../../../components/nfs-scaler
+  patches:
+    # Only the databases and preferences are worth keeping; Plex regenerates or re-downloads the rest.
+    - target:
+        kind: SnapshotPolicy
+      patch: |-
+        - op: add
+          path: /spec/files
+          value:
+            ignoreRules:
+              - /lost+found
+              - /Cache
+              - /Codecs
+              - /Crash Reports
+              - /Diagnostics
+              - /Drivers
+              - /Logs
+              - /Media
+              - /Metadata
+              - /Scanners
+              - /Updates
+              - /Plug-in Support/Caches
+              - /Plug-in Support/Databases/*.db-2*
   postBuild:
     substitute:
       app: *appname
