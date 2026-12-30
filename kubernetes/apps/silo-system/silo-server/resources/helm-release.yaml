@@ -50,6 +50,7 @@ spec:
                     key: SECRET_KEY
               SILO_METRICS_LISTEN: 0.0.0.0:9090
               SILO_PUBLIC_URL: https://silo.mcf.io
+              SILO_LOCAL_URL: http://192.168.46.115:8080
               # Only the pods in front of Silo may set the client address; the default also trusts the LAN
               SILO_TRUSTED_PROXIES: 10.45.0.0/16
               SILO_TRANSCODE_NODES_FILE: /config/transcode-nodes.yaml
