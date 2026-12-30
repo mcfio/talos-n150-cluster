@@ -28,7 +28,7 @@ spec:
           app:
             image:
               repository: ghcr.io/silo-server/silo-server
-              tag: build-3956@sha256:ac5fbe7bfb6b1e368e2297f6473d827b73f6b48407749dc46165ffc7d7e72776
+              tag: 0.24.0@sha256:e71b812e97f5cea227841afe4398e812b8e3a330486ce44e4ce0efcd67fc82d8
             # The default entrypoint needs root to set up the bundled Postgres and Redis
             command: [silo]
             env:
