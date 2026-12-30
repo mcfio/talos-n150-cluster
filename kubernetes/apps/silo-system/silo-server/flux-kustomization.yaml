@@ -26,3 +26,5 @@ spec:
   postBuild:
     substitute:
       app: *appname
+      nfs_max_replicas: "2"
+      nfs_target: 500m

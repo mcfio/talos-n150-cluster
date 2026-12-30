@@ -20,6 +20,8 @@ spec:
   values:
     controllers:
       silo-server:
+        replicas: 2
+        strategy: RollingUpdate
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -31,7 +33,7 @@ spec:
             command: [silo]
             env:
               TZ: America/Toronto
-              MODE: integrated
+              MODE: api
               PORT: &port 8080
               DATABASE_URL:
                 valueFrom:
@@ -118,6 +120,14 @@ spec:
     defaultPodOptions:
       # Silo's shutdown steps can take up to 2 minutes
       terminationGracePeriodSeconds: 130
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: silo-server
+          matchLabelKeys: [pod-template-hash]
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: silo-gpu
@@ -177,8 +187,9 @@ spec:
             namespace: ingress-system
         rules: *rules
     persistence:
+      # Plugins unpack here from the copies in the database
       config:
-        existingClaim: "{{ .Release.Name }}"
+        type: emptyDir
         globalMounts:
           - path: /config/silo
       transcode-nodes:
