@@ -147,6 +147,12 @@
       matchPackageNames: ["ghcr.io/silo-server/silo-server"],
       groupName: "silo",
     },
+    {
+      description: "Silo's image ships pg_dump 18, which cannot back up a newer server",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"],
+      allowedVersions: "<19",
+    },
     // Groups
     {
       // One PR for both: hk.pkl won't parse against mismatched Builtins.
