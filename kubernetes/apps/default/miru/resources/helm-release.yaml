@@ -33,6 +33,15 @@ spec:
     extraVolumeMounts:
       - name: cache
         mountPath: /cache
+    mediaServers:
+      servers:
+        - key: plex
+          type: plex
+          url: http://plex.default.svc.cluster.local:32400
+        - key: silo
+          type: silo
+          url: http://silo-server.silo-system.svc.cluster.local:8080
+          externalUrl: https://silo.mcf.io
     server:
       trustProxyHeaders: true
     httpRoute:
