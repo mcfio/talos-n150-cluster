@@ -56,6 +56,7 @@ spec:
               # Only the pods in front of Silo may set the client address; the default also trusts the LAN
               SILO_TRUSTED_PROXIES: 10.45.0.0/16
               SILO_TRANSCODE_NODES_FILE: /config/transcode-nodes.yaml
+              SILO_TV_IMPORT_DIR: /media/lists
               SILO_ARTWORK_STORAGE: s3
               SILO_S3_PUBLIC_ENDPOINT: &r2 https://d1f0621fbc1ba3f26f44754274430881.r2.cloudflarestorage.com
               SILO_S3_PUBLIC_REGION: auto
