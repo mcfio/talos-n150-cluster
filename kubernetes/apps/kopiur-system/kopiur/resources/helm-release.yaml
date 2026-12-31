@@ -28,3 +28,23 @@ spec:
     webhook:
       serviceMonitor:
         enabled: true
+    ui:
+      enabled: true
+      auth:
+        anonymous:
+          enabled: true
+          user: &uiUser kopiur-ui-anonymous
+      networkPolicy:
+        enabled: true
+        proxySelector:
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-system
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: internal
+      rbac:
+        bindings:
+          - role: user
+            users:
+              - *uiUser
