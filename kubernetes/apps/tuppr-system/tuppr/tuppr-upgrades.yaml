@@ -7,13 +7,13 @@ metadata:
 spec:
   dependsOn:
     - name: tuppr
-      namespace: system-upgrade
+      namespace: tuppr-system
   interval: 12h
-  path: ./kubernetes/apps/system-upgrade/tuppr/upgrades
+  path: ./kubernetes/apps/tuppr-system/tuppr/upgrades
   prune: true
   sourceRef:
     kind: GitRepository
     name: flux-system
     namespace: flux-system
-  targetNamespace: system-upgrade
+  targetNamespace: tuppr-system
   wait: false
