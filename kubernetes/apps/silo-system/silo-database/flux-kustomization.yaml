@@ -10,8 +10,8 @@ spec:
       namespace: cnpg-system
     - name: plugin-barman-cloud
       namespace: cnpg-system
-    - name: external-secrets
-      namespace: external-secrets
+    - name: rook-ceph-cluster
+      namespace: rook-ceph
   interval: 12h
   path: ./kubernetes/apps/silo-system/silo-database/resources
   prune: true
@@ -23,6 +23,10 @@ spec:
   wait: true
   timeout: 10m
   healthCheckExprs:
+    - apiVersion: objectbucket.io/v1alpha1
+      kind: ObjectBucketClaim
+      failed: status.phase == 'Failed'
+      current: status.phase == 'Bound'
     - apiVersion: postgresql.cnpg.io/v1
       kind: Cluster
       failed: status.phase == 'Cluster is unrecoverable and needs manual intervention'
