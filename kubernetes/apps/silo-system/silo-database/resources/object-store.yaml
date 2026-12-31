@@ -5,18 +5,26 @@ kind: ObjectStore
 metadata:
   name: silo-database
 spec:
-  retentionPolicy: 14d
+  retentionPolicy: 30d
   configuration:
-    destinationPath: s3://talos-n150-cluster-silo-postgres/
-    endpointURL: https://d1f0621fbc1ba3f26f44754274430881.r2.cloudflarestorage.com
+    destinationPath: s3://silo-database/
+    endpointURL: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc
     s3Credentials:
       accessKeyId:
-        name: silo-database-r2
+        name: silo-database-barman
         key: AWS_ACCESS_KEY_ID
       secretAccessKey:
-        name: silo-database-r2
+        name: silo-database-barman
         key: AWS_SECRET_ACCESS_KEY
     data:
-      compression: gzip
+      compression: zstd
     wal:
-      compression: gzip
+      compression: zstd
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 10m
+        # Without this the request defaults to the limit
+        memory: 64Mi
+      limits:
+        memory: 256Mi
