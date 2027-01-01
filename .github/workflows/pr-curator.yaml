@@ -5,7 +5,7 @@ name: PR Curator
 # for a human. Design: .github/curator/README.md
 on:
   # Privileged by design: forks are gated out and no PR code is checked out or run.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # arbitre ignore=dangerous-triggers
     workflows: [flate]
     types: [completed]
 
@@ -21,6 +21,7 @@ concurrency:
 jobs:
   curate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Capability gate: only same-repo branches (write access required to push) reach the
     # privileged job. Fork PRs never mint a token or run a step, independent of the
     # author-identity check below.

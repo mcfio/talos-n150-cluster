@@ -15,10 +15,7 @@ local linters = new Mapping<String, Step> {
     diagnostic_format = "stylish"
   }
   ["pinact"] = Builtins.pinact
-  ["zizmor"] = (Builtins.zizmor) {
-    // zizmor's SARIF output exits 0 on findings; its default output parses as rustc.
-    diagnostic_format = "rustc"
-  }
+  ["arbitre"] = Builtins.arbitre
   ["mise"] = (Builtins.mise) {
     glob = mise_globs
   }

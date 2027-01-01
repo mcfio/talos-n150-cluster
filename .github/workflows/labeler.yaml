@@ -4,12 +4,17 @@ name: labels
 on:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   label:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Generate Token
         id: app-token
