@@ -16,6 +16,7 @@ permissions:
 jobs:
   hk:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,6 +32,7 @@ jobs:
         uses: jdx/hk-action@3d8a3bd5c16d494548df6271896e65bea2187d60 # v0.1.1
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ARBITRE_ONLINE: "true"
         with:
           install: false # mise pins hk
           args: --no-fail-fast

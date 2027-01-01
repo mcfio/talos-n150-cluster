@@ -1,0 +1,3 @@
+---
+# Fail on warnings too, not only errors.
+strict-exit: true
