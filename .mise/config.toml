@@ -20,7 +20,7 @@ TALOSCONFIG = "{{ config_root }}/talosconfig"
 KUBECONFIG = "{{ config_root }}/kubeconfig"
 
 [tools]
-"github:home-operations/flate" = "0.8.3"
+"github:home-operations/flate" = "0.8.4"
 hk = "2.19.0"
 "aqua:oxc-project/oxc/oxfmt" = "0.84.0"
 "aqua:owenlamont/ryl" = "0.31.0"
