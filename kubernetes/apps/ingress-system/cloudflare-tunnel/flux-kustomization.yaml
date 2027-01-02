@@ -6,6 +6,7 @@ metadata:
   name: cloudflare-tunnel
 spec:
   dependsOn:
+    - name: external-dns-cloudflare
     - name: external-secrets
       namespace: external-secrets
   interval: 12h

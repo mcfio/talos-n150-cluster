@@ -6,7 +6,6 @@ metadata:
   name: external-proxy
 spec:
   dependsOn:
-    - name: cloudflare-tunnel
     - name: internal-proxy
     - name: cert-manager-issuers
       namespace: cert-manager

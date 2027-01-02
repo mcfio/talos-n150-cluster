@@ -1,0 +1,29 @@
+# mise tasks for bringing up an empty cluster, once etcd is bootstrapped.
+#
+[tools]
+helm = "4.3.3"
+helmfile = "1.10.0"
+
+[tasks.cluster]
+description = "Install the CNI, DNS and Flux, which then reconciles everything else"
+confirm = { message = "Bootstrap the cluster in the current kubeconfig?", default = "no" }
+run = [{ task = ":secrets" }, { task = ":crds" }, "helmfile sync"]
+
+[tasks.secrets]
+description = "Create the secrets Flux needs before External Secrets can sync"
+quiet = true
+shell = "bash -o pipefail -ec"
+run = "op inject --in-file resources/external-secrets.yaml | kubectl apply --server-side --filename -"
+
+[tasks.crds]
+description = "Install the CRDs from every HelmRelease, as Cilium's ServiceMonitors and Flux's first apply fail without them"
+quiet = true
+shell = "bash -o pipefail -ec"
+# Helm must create flux-operator's own CRDs.
+run = '''
+flate build hr --path ../kubernetes/apps --supply ../.github/flate-supply.yaml \
+  --only-kinds CustomResourceDefinition --skip-kinds Secret |
+  yq 'select(.spec.group != "fluxcd.controlplane.io")' |
+  kubectl apply --server-side --filename -
+kubectl wait --for=condition=Established crd --all
+'''
