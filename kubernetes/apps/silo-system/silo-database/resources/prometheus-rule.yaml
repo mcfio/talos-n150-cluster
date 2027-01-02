@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: silo-database
+spec:
+  groups:
+    - name: silo-database.rules
+      rules:
+        - alert: PostgresBackupStale
+          # The cnpg_collector_* backup metrics stay at 0 when the Barman plugin takes the backups
+          expr: |-
+            time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{job="silo-system/silo-database"} > 30 * 3600
+          # The metric reads 0 briefly after the instance starts
+          for: 15m
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} has no successful backup in over 30 hours"
+          labels:
+            severity: warning
+        - alert: PostgresWALArchiveStuck
+          expr: |-
+            cnpg_collector_pg_wal_archive_status{job="silo-system/silo-database", value="ready"} > 0
+          for: 30m
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} has had WAL waiting to be archived for over 30 minutes"
+          labels:
+            severity: warning
