@@ -6,6 +6,8 @@ metadata:
   name: &appname airprint
 spec:
   dependsOn:
+    - name: external-secrets
+      namespace: external-secrets
     - name: kopiur
       namespace: kopiur-system
     - name: kopiur-repository-r2

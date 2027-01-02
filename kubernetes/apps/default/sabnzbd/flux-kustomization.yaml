@@ -6,6 +6,8 @@ metadata:
   name: &appname sabnzbd
 spec:
   dependsOn:
+    - name: external-secrets
+      namespace: external-secrets
     - name: nfs-server
     - name: kopiur
       namespace: kopiur-system
