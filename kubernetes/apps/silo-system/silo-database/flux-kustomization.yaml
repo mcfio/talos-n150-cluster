@@ -21,7 +21,6 @@ spec:
     namespace: flux-system
   targetNamespace: silo-system
   wait: true
-  timeout: 10m
   healthCheckExprs:
     - apiVersion: objectbucket.io/v1alpha1
       kind: ObjectBucketClaim

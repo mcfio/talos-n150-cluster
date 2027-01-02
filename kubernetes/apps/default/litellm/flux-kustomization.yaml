@@ -5,6 +5,9 @@ kind: Kustomization
 metadata:
   name: litellm
 spec:
+  dependsOn:
+    - name: external-secrets
+      namespace: external-secrets
   interval: 12h
   path: ./kubernetes/apps/default/litellm/resources
   prune: true
