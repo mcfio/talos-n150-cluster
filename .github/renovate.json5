@@ -121,6 +121,11 @@
       matchManagers: ["mise"],
       minimumReleaseAge: "2 days",
     },
+    {
+      description: "Actions run with repo credentials; give compromised releases time to be caught",
+      matchManagers: ["github-actions"],
+      minimumReleaseAge: "2 days",
+    },
     // Automerge rules
     {
       description: "Auto-merge trusted container digests",
