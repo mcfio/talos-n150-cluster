@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gatus
+spec:
+  groups:
+    - name: gatus.rules
+      rules:
+        - alert: GatusEndpointDown
+          expr: gatus_results_endpoint_success == 0
+          for: 15m
+          annotations:
+            summary: Gatus check {{ $labels.group }}/{{ $labels.name }} has been failing for 15 minutes
+          labels:
+            severity: warning

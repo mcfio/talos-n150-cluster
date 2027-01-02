@@ -29,6 +29,27 @@ spec:
         kubeApiserverAvailability: false
         kubeApiserverBurnrate: false
         kubeApiserverSlos: false
+    additionalPrometheusRulesMap:
+      # In cert-manager's own Kustomization, a missing PrometheusRule CRD would block its install.
+      cert-manager:
+        groups:
+          - name: cert-manager.rules
+            rules:
+              - alert: CertificateNotReady
+                expr: certmanager_certificate_ready_status{condition="True"} == 0
+                for: 15m
+                annotations:
+                  summary: Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} is not ready
+                labels:
+                  severity: critical
+              # Measured from the renewal time because certificate lifetimes range from 160h to 90d.
+              - alert: CertificateRenewalOverdue
+                expr: time() - certmanager_certificate_renewal_timestamp_seconds > 6 * 3600
+                for: 15m
+                annotations:
+                  summary: Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} is over 6 hours late renewing
+                labels:
+                  severity: warning
     alertmanager:
       route:
         main:
