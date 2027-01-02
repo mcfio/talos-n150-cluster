@@ -37,8 +37,8 @@ exclusions into the prompt** — that makes the highest-blast-radius decisions p
 `policy.yaml`'s `exclude_rendered` greps the rendered `flate` diff (`curator/diff.md`) for
 dangerous kinds / API-groups — the `TalosUpgrade`/`KubernetesUpgrade` reboot CRs, RBAC,
 webhooks, storage (`ceph.rook.io` or the `rook-ceph` chart/image name, `storage.k8s.io`),
-database (`cnpg.io`), and network
-(`gateway.networking.k8s.io`, NetworkPolicy, cilium). The render is the source of truth: a
+database (`cnpg.io` or the `cloudnative-pg` chart/image name), and network
+(`gateway.networking.k8s.io`, NetworkPolicy, `cilium` by any name). The render is the source of truth: a
 change reaches the cluster only if flate renders it, wherever the source path lives.
 Source-**path** rules were dropped — a chart bump changes one version string on disk while
 Flux re-renders its upstream templates, so the risky object surfaces in the render under a
@@ -52,7 +52,8 @@ A rendered API-group alone can still miss within this design: PR #4011 (rook-cep
 `source.toolkit.fluxcd.io` `OCIRepository` tags and the operator's `apps/v1` `Deployment`
 image — no `CephCluster`/`CephBlockPool` CR moved, so `ceph\.rook\.io` matched nothing.
 The regex now also matches the literal `rook-ceph` chart/image name, independent of
-whether a Ceph CR rendered a diff.
+whether a Ceph CR rendered a diff. `cloudnative-pg` and `cilium` are matched by name for
+the same reason.
 
 `talos/` is covered without a path rule: a Renovate Talos/k8s bump edits the
 `TalosUpgrade`/`KubernetesUpgrade` CR (which renders and is matched above), and the
