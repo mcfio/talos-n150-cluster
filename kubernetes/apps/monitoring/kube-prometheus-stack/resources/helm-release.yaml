@@ -107,7 +107,7 @@ spec:
         serviceMonitorSelectorNilUsesHelmValues: false
         externalUrl: https://prometheus.milton.mcf.io
         retention: 14d
-        retentionSize: 50GB
+        retentionSize: 40GB
         resources:
           requests:
             cpu: 100m
