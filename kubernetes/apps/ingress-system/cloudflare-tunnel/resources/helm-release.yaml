@@ -17,8 +17,6 @@ spec:
         matchOIDCIdentity:
           - issuer: ^https://token.actions.githubusercontent.com$
             subject: ^https://github.com/bjw-s-labs/helm-charts/.*$
-  dependsOn:
-    - name: external-dns-cloudflare
   values:
     controllers:
       cloudflare-tunnel:
