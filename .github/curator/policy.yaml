@@ -19,7 +19,7 @@ exclude_rendered:
     reason: reboots/reinstalls nodes (tuppr Talos/k8s upgrade CR)
   - regex: ceph\.rook\.io|rook-ceph
     reason: touches storage (rook-ceph)
-  - regex: cnpg\.io
+  - regex: cnpg\.io|cloudnative-pg
     reason: touches database (cnpg)
   - regex: rbac\.authorization\.k8s\.io
     reason: renders an RBAC (Cluster)Role/binding change
@@ -27,7 +27,7 @@ exclude_rendered:
     reason: renders an admission-webhook change
   - regex: storage\.k8s\.io|/PersistentVolumeClaim/
     reason: renders storage surface
-  - regex: gateway\.networking\.k8s\.io|/NetworkPolicy/|cilium\.io
+  - regex: gateway\.networking\.k8s\.io|/NetworkPolicy/|cilium
     reason: renders network/ingress surface
 
 exclude_labels:
