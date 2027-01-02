@@ -34,7 +34,7 @@ arg "<state>" {
 }
 '''
 run = '''
-[[ "${usage_state}" == "resume" ]]; replicas=1
+[ "${usage_state}" = "resume" ] && replicas=1
 flux -n kopiur-system ${usage_state} kustomization kopiur
 flux -n kopiur-system ${usage_state} helmrelease kopiur
 kubectl --namespace kopiur-system scale deployment kopiur --replicas ${replicas:-0}
@@ -46,7 +46,7 @@ quiet = true
 run = '''
 kubectl get externalsecrets.external-secrets.io --no-headers --all-namespaces | while read -r namespace resource _; do
   kubectl --namespace ${namespace} annotate --field-manager flux-client-side-apply \
-    --overwrite externalsecrets.external-secrets.io ${resource} force-sync="$(date +s)"
+    --overwrite externalsecrets.external-secrets.io ${resource} force-sync="$(date +%s)"
 done
 '''
 
@@ -54,8 +54,9 @@ done
 description = "Trigger reconciliation of HelmReleases by updating the requestedAt and forcedAt annotations with the current timestamp."
 quiet = true
 run = '''
-requested="reconcile.fluxcd.io/requestedAt=$(date +s)"
-forced="reconcile.fluxcd.io/forcedAt=$(date +s)"
+now="$(date +%s)" # Flux only forces a release when both values match
+requested="reconcile.fluxcd.io/requestedAt=${now}"
+forced="reconcile.fluxcd.io/forcedAt=${now}"
 kubectl get helmreleases.helm.toolkit.fluxcd.io --no-headers --all-namespaces | while read -r namespace resource _; do
   kubectl --namespace ${namespace} annotate --field-manager flux-client-side-apply \
     --overwrite helmreleases.helm.toolkit.fluxcd.io ${resource} ${requested} ${forced}
@@ -66,7 +67,7 @@ done
 description = "Trigger reconciliation of Kustomizations by updating the requestedAt annotation with the current timestamp."
 quiet = true
 run = '''
-requested="reconcile.fluxcd.io/requestedAt=$(date +s)"
+requested="reconcile.fluxcd.io/requestedAt=$(date +%s)"
 kubectl get kustomizations.kustomize.toolkit.fluxcd.io --no-headers --all-namespaces | while read -r namespace resource _; do
   kubectl --namespace ${namespace} annotate --field-manager flux-client-side-apply \
     --overwrite kustomizations.kustomize.toolkit.fluxcd.io ${resource} ${requested}
@@ -77,7 +78,7 @@ done
 description = "Trigger reconciliation of OCIRepositories by updating the requestedAt annotation with the current timestamp."
 quiet = true
 run = '''
-requested="reconcile.fluxcd.io/requestedAt=$(date +s)"
+requested="reconcile.fluxcd.io/requestedAt=$(date +%s)"
 kubectl get ocirepositories.source.toolkit.fluxcd.io --no-headers --all-namespaces | while read -r namespace resource _; do
   kubectl --namespace ${namespace} annotate --field-manager flux-client-side-apply \
     --overwrite ocirepositories.source.toolkit.fluxcd.io ${resource} ${requested}
