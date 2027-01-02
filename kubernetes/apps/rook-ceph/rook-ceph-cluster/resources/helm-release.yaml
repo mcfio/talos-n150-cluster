@@ -103,11 +103,17 @@ spec:
           limits:
             memory: 256Mi
       storage:
-        useAllNodes: true
+        useAllNodes: false
         useAllDevices: false
-        devicePathFilter: /dev/disk/by-partlabel/r-csi-data
         config:
           osdsPerDevice: "1"
+        nodes:
+          - name: talos-node01
+            devicePathFilter: /dev/disk/by-partlabel/r-csi-data
+          - name: talos-node02
+            devicePathFilter: /dev/disk/by-partlabel/r-csi-data
+          - name: talos-node03
+            devicePathFilter: /dev/disk/by-partlabel/r-csi-data
     cephBlockPools:
       - name: replicated
         spec:
